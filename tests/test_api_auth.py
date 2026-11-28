@@ -105,3 +105,15 @@ def test_rate_limiter_exceeded_returns_429():
     )
     assert res4.status_code == 429
     assert "Rate limit exceeded" in res4.json()["message"]
+
+
+def test_development_credentials_are_rejected_outside_development(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "app_env", "production")
+
+    response = client.get(
+        "/api/v1/users/me",
+        headers={"Authorization": "Bearer dev-synthetic-00"},
+    )
+
+    assert response.status_code == 401
