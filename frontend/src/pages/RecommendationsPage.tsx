@@ -382,19 +382,19 @@ export const RecommendationsPage: React.FC = () => {
                     {rec.title}
                   </h3>
 
-                  {/* Proposed Action Box */}
+                  {/* Suggested Next Step Box */}
                   <div className="mt-3 p-3.5 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40 text-xs text-slate-800 dark:text-purple-200 font-medium leading-relaxed">
-                    <strong>Proposed Action:</strong> {rec.proposedAction}
+                    <strong className="text-purple-700 dark:text-purple-300">Suggested Next Step:</strong> {rec.proposedAction}
                   </div>
 
-                  {/* Telemetry Evidence & Rationale */}
+                  {/* Why this is suggested & Habit Trend Evidence */}
                   <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     <div>
-                      <strong className="text-slate-700 dark:text-slate-300">Rationale:</strong>{' '}
+                      <strong className="text-slate-700 dark:text-slate-300">Why this is suggested:</strong>{' '}
                       {rec.rationale}
                     </div>
                     <div>
-                      <strong className="text-slate-700 dark:text-slate-300">Telemetry Evidence:</strong>{' '}
+                      <strong className="text-slate-700 dark:text-slate-300">Observed Habit Trend:</strong>{' '}
                       {rec.evidence}
                     </div>
                   </div>
@@ -403,10 +403,10 @@ export const RecommendationsPage: React.FC = () => {
                 {/* Footer Impact Callout */}
                 <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                   <div className="font-semibold text-emerald-500 dark:text-emerald-400">
-                    Expected Impact: {rec.expectedImpact}
+                    Expected Benefit: {rec.expectedImpact}
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono">
-                    Score: {(rec.priorityScore * 100).toFixed(0)}/100
+                    Impact Priority: {(rec.priorityScore * 100).toFixed(0)}/100
                   </div>
                 </div>
               </div>

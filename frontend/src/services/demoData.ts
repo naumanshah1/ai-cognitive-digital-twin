@@ -50,7 +50,9 @@ export interface DemoPersona {
       changePct: number;
       ksStat: number;
       pValue: number;
+      fdrQValue?: number;
       driftDetected: boolean;
+      whatItMeans?: string;
     }>;
   };
   recommendations: Array<{
@@ -85,6 +87,62 @@ export interface DemoPersona {
     recommendationsCount: number;
     toolsCalled: Array<{ toolName: string; durationMs: number; status: string }>;
   }>;
+}
+
+/**
+ * Safe delta percentage calculation with explicit zero baseline handling.
+ * delta_percent = ((test_mean - baseline_mean) / baseline_mean) * 100
+ */
+export function calculateDeltaPercent(baselineMean: number, testMean: number): number {
+  if (baselineMean === 0) {
+    if (testMean === 0) return 0.0;
+    return testMean > 0 ? 100.0 : -100.0;
+  }
+  return Number((((testMean - baselineMean) / baselineMean) * 100).toFixed(1));
+}
+
+/**
+ * Format stability index / consistency score safely:
+ * If value in [0, 1], converts to percentage once.
+ * If value in (1, 100], preserves the 0-100 scale.
+ */
+export function formatStabilityIndex(score: number): string {
+  if (score === null || score === undefined || isNaN(score)) return 'N/A';
+  const val = score <= 1.0 && score > 0 ? score * 100 : score;
+  const clamped = Math.max(0, Math.min(100, val));
+  return `${clamped.toFixed(0)}%`;
+}
+
+/**
+ * Standard Benjamini-Hochberg (BH-FDR) step-up procedure across a family of p-values.
+ * Sorts p-values, computes q_i = p_i * m / rank, enforces monotonicity backwards,
+ * and restores original order.
+ */
+export function applyBenjaminiHochberg(pValues: number[]): number[] {
+  const m = pValues.length;
+  if (m === 0) return [];
+  if (m === 1) return [Math.min(1, Math.max(0, pValues[0]))];
+
+  const indexed = pValues.map((p, idx) => ({ p: Math.min(1, Math.max(0, p)), idx }));
+  indexed.sort((a, b) => a.p - b.p);
+
+  const qRaw = indexed.map((item, i) => {
+    const rank = i + 1;
+    return item.p * (m / rank);
+  });
+
+  const qAdj = new Array<number>(m);
+  qAdj[m - 1] = Math.min(1, Math.max(0, qRaw[m - 1]));
+  for (let i = m - 2; i >= 0; i--) {
+    qAdj[i] = Math.min(qAdj[i + 1], Math.min(1, Math.max(0, qRaw[i])));
+  }
+
+  const result = new Array<number>(m);
+  indexed.forEach((item, i) => {
+    result[item.idx] = Number(qAdj[i].toFixed(3));
+  });
+
+  return result;
 }
 
 /**
@@ -268,7 +326,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -1.7,
           ksStat: 0.12,
           pValue: 0.74,
+          fdrQValue: 0.81,
           driftDetected: false,
+          whatItMeans: 'Daily deep focus remains steady and well within normal variation bounds.',
         },
         {
           feature: 'Meeting Load',
@@ -277,7 +337,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +5.5,
           ksStat: 0.14,
           pValue: 0.65,
+          fdrQValue: 0.81,
           driftDetected: false,
+          whatItMeans: 'Calendar meeting obligations remain light and balanced.',
         },
         {
           feature: 'Task Interruptions',
@@ -286,7 +348,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +4.7,
           ksStat: 0.11,
           pValue: 0.82,
+          fdrQValue: 0.82,
           driftDetected: false,
+          whatItMeans: 'Minimal daily context switching preserves working memory.',
         },
         {
           feature: 'Sleep Duration',
@@ -295,7 +359,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -1.3,
           ksStat: 0.09,
           pValue: 0.89,
+          fdrQValue: 0.89,
           driftDetected: false,
+          whatItMeans: 'Rest and circadian rhythm are consistent with healthy recovery.',
         },
       ],
     },
@@ -387,7 +453,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +76.2,
           ksStat: 0.41,
           pValue: 0.012,
+          fdrQValue: 0.024,
           driftDetected: true,
+          whatItMeans: 'Context switches spiked from 4.2 to 7.4 daily events (+76%), breaking deep work continuity.',
         },
         {
           feature: 'Focus Duration',
@@ -396,7 +464,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -31.1,
           ksStat: 0.38,
           pValue: 0.028,
+          fdrQValue: 0.037,
           driftDetected: true,
+          whatItMeans: 'Uninterrupted deep work blocks shortened by -1.4 hours/day.',
         },
         {
           feature: 'Screen Time',
@@ -405,7 +475,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +23.6,
           ksStat: 0.29,
           pValue: 0.082,
+          fdrQValue: 0.082,
           driftDetected: false,
+          whatItMeans: 'Display time increased to manage communication overhead.',
         },
         {
           feature: 'Sleep Duration',
@@ -414,7 +486,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -7.3,
           ksStat: 0.22,
           pValue: 0.165,
+          fdrQValue: 0.165,
           driftDetected: false,
+          whatItMeans: 'Nightly sleep duration decreased slightly by ~30 minutes.',
         },
       ],
     },
@@ -506,7 +580,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +51.6,
           ksStat: 0.44,
           pValue: 0.008,
+          fdrQValue: 0.016,
           driftDetected: true,
+          whatItMeans: 'Meeting hours increased by +51.6% (+1.6 hrs/day), crowding out independent focus time.',
         },
         {
           feature: 'Screen Time',
@@ -515,7 +591,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +25.3,
           ksStat: 0.36,
           pValue: 0.035,
+          fdrQValue: 0.044,
           driftDetected: true,
+          whatItMeans: 'Daily screen time expanded by +1.9 hrs/day to accommodate calendar commitments.',
         },
         {
           feature: 'Focus Duration',
@@ -524,7 +602,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -20.5,
           ksStat: 0.28,
           pValue: 0.095,
+          fdrQValue: 0.095,
           driftDetected: false,
+          whatItMeans: 'Daily deep focus dropped from 4.4 to 3.5 hrs/day, but remains within normal variations.',
         },
       ],
     },
@@ -616,7 +696,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -30.9,
           ksStat: 0.52,
           pValue: 0.003,
+          fdrQValue: 0.009,
           driftDetected: true,
+          whatItMeans: 'Focus duration dropped from 5.5 to 3.8 hrs/day (-31%), marking routine divergence.',
         },
         {
           feature: 'Task Interruptions',
@@ -625,7 +707,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +169.5,
           ksStat: 0.48,
           pValue: 0.011,
+          fdrQValue: 0.017,
           driftDetected: true,
+          whatItMeans: 'Context switching jumped from 2.3 to 6.2 events/day following schedule shifts.',
         },
         {
           feature: 'Sleep Duration',
@@ -634,7 +718,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -14.8,
           ksStat: 0.42,
           pValue: 0.015,
+          fdrQValue: 0.017,
           driftDetected: true,
+          whatItMeans: 'Nocturnal rest contracted by ~1.1 hours/night.',
         },
       ],
     },
@@ -714,7 +800,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: +1.6,
           ksStat: 0.08,
           pValue: 0.88,
+          fdrQValue: 0.94,
           driftDetected: false,
+          whatItMeans: 'High daily deep work consistency maintained across the entire observation window.',
         },
         {
           feature: 'Meeting Duration',
@@ -723,7 +811,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: -7.1,
           ksStat: 0.10,
           pValue: 0.81,
+          fdrQValue: 0.94,
           driftDetected: false,
+          whatItMeans: 'Calendar commitments remain strictly bounded and predictable.',
         },
         {
           feature: 'Sleep Duration',
@@ -732,7 +822,9 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
           changePct: 0.0,
           ksStat: 0.06,
           pValue: 0.94,
+          fdrQValue: 0.94,
           driftDetected: false,
+          whatItMeans: 'Consistent 8.0-hour sleep hygiene supporting cognitive recovery.',
         },
       ],
     },

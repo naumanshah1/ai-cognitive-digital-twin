@@ -83,7 +83,7 @@ export const AgentWorkspacePage: React.FC = () => {
       `Daily focus duration maintains a mean of ${activePersona.baseline.meanFocusHours.toFixed(1)} hours/day.`,
       `Context switching density observed at ${activePersona.baseline.meanInterruptions.toFixed(1)} interruptions/day.`,
       `Nocturnal recovery baseline measured at ${activePersona.baseline.meanSleepHours.toFixed(1)} hours nocturnal sleep.`,
-      `Overall covariate stability index measured at ${(activePersona.baseline.stabilityIndex * 100).toFixed(0)}%.`,
+      `Overall routine pattern consistency measured at ${activePersona.baseline.stabilityIndex.toFixed(0)}%.`,
     ];
   }, [result, activePersona]);
 

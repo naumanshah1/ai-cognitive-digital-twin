@@ -110,7 +110,7 @@ export const BehaviouralInsightsPage: React.FC = () => {
     if (historyItem) return historyItem.summary;
     return `Observed empirical baseline across telemetry indicates an average focus duration of ${activePersona.baseline.meanFocusHours.toFixed(
       1
-    )} hours/day with a stability index of ${(activePersona.baseline.stabilityIndex * 100).toFixed(
+    )} hours/day with a pattern consistency score of ${activePersona.baseline.stabilityIndex.toFixed(
       0
     )}%. Meeting exposure averages ${activePersona.baseline.meanMeetingHours.toFixed(
       1
@@ -207,22 +207,22 @@ export const BehaviouralInsightsPage: React.FC = () => {
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Meeting Load
+            Meeting Time
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {activePersona.baseline.meanMeetingHours.toFixed(1)} <span className="text-xs font-normal text-slate-400">h/day</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">Calendar Density</div>
+          <div className="mt-1 text-[11px] text-slate-400">Daily Calendar Load</div>
         </div>
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Sleep Duration
+            Sleep Time
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
             {activePersona.baseline.meanSleepHours.toFixed(1)} <span className="text-xs font-normal text-slate-400">h/day</span>
           </div>
-          <div className="mt-1 text-[11px] text-indigo-400">Recovery Baseline</div>
+          <div className="mt-1 text-[11px] text-indigo-400">Rest & Recovery</div>
         </div>
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
@@ -247,12 +247,12 @@ export const BehaviouralInsightsPage: React.FC = () => {
 
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Stability Index
+            Pattern Consistency
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-            {(activePersona.baseline.stabilityIndex * 100).toFixed(0)}%
+            {activePersona.baseline.stabilityIndex.toFixed(0)}%
           </div>
-          <div className="mt-1 text-[11px] text-cyan-400 font-medium">Covariate Consistency</div>
+          <div className="mt-1 text-[11px] text-cyan-400 font-medium">Routine Consistency</div>
         </div>
       </div>
 

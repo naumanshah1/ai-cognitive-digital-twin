@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sliders,
   Send,
@@ -45,6 +45,15 @@ export const SimulationPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [agentResult, setAgentResult] = useState<AgentRunResponse | null>(null);
 
+  // Synchronize form controls whenever the selected persona scenario changes
+  useEffect(() => {
+    setFocusHours(baseline.focusHours);
+    setSleepHours(baseline.sleepHours);
+    setScreenHours(baseline.screenHours);
+    setInterruptions(baseline.interruptions);
+    setAgentResult(null);
+  }, [activePersona.id, baseline]);
+
   // Compute calculated simulation values (associational linear model matching backend champion)
   // Productivity baseline ~ 70
   // focus: +3.2 pts per hr diff
@@ -52,8 +61,14 @@ export const SimulationPage: React.FC = () => {
   // screen: -1.2 pts per hr diff
   // interruptions: -2.4 pts per interruption diff
   const simulatedProductivity = useMemo(() => {
-    if (agentResult?.simulation_result?.simulated_productivity !== undefined) {
-      return agentResult.simulation_result.simulated_productivity;
+    const simRes = agentResult?.simulation_result;
+    if (simRes) {
+      if (typeof simRes.simulated_productivity === 'number') {
+        return Number(simRes.simulated_productivity.toFixed(1));
+      }
+      if (typeof simRes.simulated_prediction === 'number') {
+        return Number(simRes.simulated_prediction.toFixed(1));
+      }
     }
     const dFocus = focusHours - baseline.focusHours;
     const dSleep = sleepHours - baseline.sleepHours;
@@ -72,8 +87,9 @@ export const SimulationPage: React.FC = () => {
   // Out of distribution / IQR checks
   const isOOD = focusHours > 8.0 || focusHours < 2.5 || sleepHours < 5.0 || interruptions > 8;
 
-  // Scenario Presets
+  // Scenario Presets with user-friendly names
   const applyPreset = (presetName: string) => {
+    setAgentResult(null);
     switch (presetName) {
       case 'DEEP_WORK':
         setFocusHours(Math.min(8.0, baseline.focusHours + 2.0));
@@ -227,7 +243,7 @@ export const SimulationPage: React.FC = () => {
                 onClick={() => applyPreset('DEEP_WORK')}
                 className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 hover:border-indigo-500 text-left transition"
               >
-                <div className="font-semibold text-slate-900 dark:text-white">Deep Work Immersion</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Protect Focus Time</div>
                 <div className="text-[10px] text-slate-400 mt-0.5">+2.0h focus, -2 interr.</div>
               </button>
 
@@ -236,7 +252,7 @@ export const SimulationPage: React.FC = () => {
                 onClick={() => applyPreset('MEETING_RECOVERY')}
                 className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 hover:border-indigo-500 text-left transition"
               >
-                <div className="font-semibold text-slate-900 dark:text-white">Meeting Recovery</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Reduce Meeting Load</div>
                 <div className="text-[10px] text-slate-400 mt-0.5">-1.5h screen, +1.0h sleep</div>
               </button>
 
@@ -245,7 +261,7 @@ export const SimulationPage: React.FC = () => {
                 onClick={() => applyPreset('SLEEP_OPTIMIZATION')}
                 className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 hover:border-indigo-500 text-left transition"
               >
-                <div className="font-semibold text-slate-900 dark:text-white">Sleep Restoration</div>
+                <div className="font-semibold text-slate-900 dark:text-white">Rest & Recovery</div>
                 <div className="text-[10px] text-slate-400 mt-0.5">+1.5h nightly sleep</div>
               </button>
 
@@ -254,7 +270,7 @@ export const SimulationPage: React.FC = () => {
                 onClick={() => applyPreset('FRAGMENTATION_TEST')}
                 className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 hover:border-rose-500 text-left transition"
               >
-                <div className="font-semibold text-slate-900 dark:text-white">Fragmentation Stress</div>
+                <div className="font-semibold text-slate-900 dark:text-white">High Interruption Stress</div>
                 <div className="text-[10px] text-slate-400 mt-0.5">+4 interruptions, -1.5h</div>
               </button>
             </div>
@@ -262,14 +278,19 @@ export const SimulationPage: React.FC = () => {
 
           {/* Interactive Sliders Form */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-6">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Behavioural Covariate Adjusters
-            </h3>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Habit Covariate Adjusters
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Adjust sliders to project how changing daily habits influences your estimated productivity.
+              </p>
+            </div>
 
             {/* Slider 1: Focus Duration */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">Daily Focus Duration</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Daily Focus Time</span>
                 <span className="font-mono font-bold text-indigo-400">
                   {focusHours.toFixed(1)} hrs{' '}
                   <span className="text-[10px] text-slate-400 font-normal">
@@ -283,7 +304,10 @@ export const SimulationPage: React.FC = () => {
                 max={9.0}
                 step={0.5}
                 value={focusHours}
-                onChange={(e) => setFocusHours(parseFloat(e.target.value))}
+                onChange={(e) => {
+                  setFocusHours(parseFloat(e.target.value));
+                  setAgentResult(null);
+                }}
                 className="w-full accent-indigo-600 cursor-pointer"
               />
             </div>
@@ -291,7 +315,7 @@ export const SimulationPage: React.FC = () => {
             {/* Slider 2: Sleep Duration */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">Nocturnal Sleep Recovery</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Nightly Sleep Duration</span>
                 <span className="font-mono font-bold text-cyan-400">
                   {sleepHours.toFixed(1)} hrs{' '}
                   <span className="text-[10px] text-slate-400 font-normal">
@@ -305,7 +329,10 @@ export const SimulationPage: React.FC = () => {
                 max={10.0}
                 step={0.5}
                 value={sleepHours}
-                onChange={(e) => setSleepHours(parseFloat(e.target.value))}
+                onChange={(e) => {
+                  setSleepHours(parseFloat(e.target.value));
+                  setAgentResult(null);
+                }}
                 className="w-full accent-cyan-500 cursor-pointer"
               />
             </div>
@@ -313,7 +340,7 @@ export const SimulationPage: React.FC = () => {
             {/* Slider 3: Screen Time */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">Total Screen Active Time</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Daily Screen Time</span>
                 <span className="font-mono font-bold text-purple-400">
                   {screenHours.toFixed(1)} hrs{' '}
                   <span className="text-[10px] text-slate-400 font-normal">
@@ -327,7 +354,10 @@ export const SimulationPage: React.FC = () => {
                 max={12.0}
                 step={0.5}
                 value={screenHours}
-                onChange={(e) => setScreenHours(parseFloat(e.target.value))}
+                onChange={(e) => {
+                  setScreenHours(parseFloat(e.target.value));
+                  setAgentResult(null);
+                }}
                 className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
@@ -335,7 +365,7 @@ export const SimulationPage: React.FC = () => {
             {/* Slider 4: Interruptions */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">Daily Interruption Density</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Daily Context Switches</span>
                 <span className="font-mono font-bold text-amber-400">
                   {interruptions} events{' '}
                   <span className="text-[10px] text-slate-400 font-normal">
@@ -349,7 +379,10 @@ export const SimulationPage: React.FC = () => {
                 max={12}
                 step={1}
                 value={interruptions}
-                onChange={(e) => setInterruptions(parseInt(e.target.value))}
+                onChange={(e) => {
+                  setInterruptions(parseInt(e.target.value));
+                  setAgentResult(null);
+                }}
                 className="w-full accent-amber-500 cursor-pointer"
               />
             </div>

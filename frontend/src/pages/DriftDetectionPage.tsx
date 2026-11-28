@@ -64,14 +64,15 @@ export const DriftDetectionPage: React.FC = () => {
       if (slice.length === 0) continue;
       const avgProd = slice.reduce((a, b) => a + b.productivityScore, 0) / slice.length;
       const avgFocus = slice.reduce((a, b) => a + b.focusHours, 0) / slice.length;
-      // Synthesize stability score between 0.65 and 0.98 based on persona archetype
+      // Stability score is on 0-100 scale (e.g. 68.1 or 91.2)
       const baseStab = activePersona.baseline.stabilityIndex;
       // Add slight drift perturbation for later cohorts if persona has drift
-      const driftPenalty = isDriftDetected && i >= 4 ? 0.22 : 0;
-      const score = Math.max(0.4, Math.min(1.0, baseStab - driftPenalty + ((i % 2 === 0 ? 0.02 : -0.02))));
+      const driftPenalty = isDriftDetected && i >= 4 ? 18 : 0;
+      const fluctuation = i % 2 === 0 ? 2 : -2;
+      const score = Math.max(30, Math.min(100, baseStab - driftPenalty + fluctuation));
       points.push({
         cohort: `W${i * 2 + 1}-${i * 2 + 2}`,
-        stabilityScore: Number((score * 100).toFixed(0)),
+        stabilityScore: Number(score.toFixed(0)),
         meanFocus: Number(avgFocus.toFixed(1)),
         productivity: Number(avgProd.toFixed(0)),
       });
@@ -100,6 +101,8 @@ export const DriftDetectionPage: React.FC = () => {
     }
   };
 
+  const shiftedCount = drift.featureComparison.filter((f) => f.driftDetected).length;
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -107,14 +110,14 @@ export const DriftDetectionPage: React.FC = () => {
         <div>
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20 mb-2">
             <Activity className="w-3.5 h-3.5" />
-            <span>Statistical Covariate Monitoring</span>
+            <span>Work Pattern Tracking & Monitoring</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
             Behavioural Drift Detection
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
-            Evaluate longitudinal covariate divergence between baseline reference periods and recent telemetry.
-            Applies non-parametric two-sample Kolmogorov-Smirnov testing with Benjamini–Hochberg False Discovery Rate control.
+            See how your daily habits compare against your usual baseline. We highlight noticeable work pattern changes
+            so you can address friction before it leads to burnout.
           </p>
         </div>
 
@@ -123,10 +126,10 @@ export const DriftDetectionPage: React.FC = () => {
           <Layers className="w-4 h-4 text-amber-500 shrink-0" />
           <div>
             <div className="font-semibold text-slate-700 dark:text-slate-300">
-              {isDemoMode ? activePersona.name : user?.display_name || user?.email || 'Authorized Account'}
+              {isDemoMode ? `${activePersona.name} (Demo)` : user?.display_name || user?.email || 'Authorized Account'}
             </div>
             <div className="text-[11px] text-slate-400 font-mono">
-              Window: {baselineDays}D Baseline vs {testDays}D Test
+              Window: {baselineDays}D Baseline vs {testDays}D Recent
             </div>
           </div>
         </div>
@@ -159,7 +162,7 @@ export const DriftDetectionPage: React.FC = () => {
             <div>
               <div className="flex items-center space-x-3">
                 <h2 className="text-xl font-bold tracking-tight text-white">
-                  {isDriftDetected ? 'Statistically Significant Drift Detected' : 'Empirical Baseline Stable'}
+                  {isDriftDetected ? 'Noticeable Work Pattern Changes Detected' : 'Work Habits Consistent & Stable'}
                 </h2>
                 <span
                   className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
@@ -168,7 +171,7 @@ export const DriftDetectionPage: React.FC = () => {
                       : 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40'
                   }`}
                 >
-                  {drift.status}
+                  {isDriftDetected ? 'Changes Detected' : 'Routine On Track'}
                 </span>
               </div>
               <p className="mt-1 text-sm text-slate-300 leading-relaxed max-w-2xl">
@@ -177,92 +180,115 @@ export const DriftDetectionPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Quick Statistical Summary Pill */}
-          <div className="flex flex-wrap md:flex-col items-start md:items-end gap-2 text-xs font-mono text-slate-300 bg-slate-900/60 p-4 rounded-xl border border-slate-800 shrink-0">
+          {/* Quick Plain-Language Summary Pills */}
+          <div className="grid grid-cols-2 gap-2 text-xs text-slate-300 bg-slate-900/60 p-4 rounded-xl border border-slate-800 shrink-0">
             <div>
-              KS Statistic (<span className="italic">D</span>):{' '}
-              <strong className="text-white">{drift.ksStatistic.toFixed(3)}</strong>
-            </div>
-            <div>
-              Raw p-value:{' '}
-              <strong className="text-white">
-                {drift.pValue < 0.001 ? '< 0.001' : drift.pValue.toFixed(3)}
+              <span className="text-slate-400 block text-[11px]">Work Pattern Changes:</span>
+              <strong className="text-white text-sm">
+                {shiftedCount > 0 ? `${shiftedCount} habit${shiftedCount > 1 ? 's' : ''} shifted` : 'No major shifts'}
               </strong>
             </div>
             <div>
-              BH-FDR q-value:{' '}
-              <strong className="text-white">
-                {drift.fdrQValue < 0.001 ? '< 0.001' : drift.fdrQValue.toFixed(3)}
+              <span className="text-slate-400 block text-[11px]">Consistency Score:</span>
+              <strong className="text-emerald-400 text-sm">
+                {activePersona.baseline.stabilityIndex.toFixed(0)}%
               </strong>
             </div>
             <div>
-              PSI Score:{' '}
-              <strong className="text-white">{drift.psiScore.toFixed(3)}</strong>
+              <span className="text-slate-400 block text-[11px]">Focus Trend:</span>
+              <strong className="text-white text-sm">
+                {(activePersona.baseline.meanFocusHours ?? activePersona.simulationBaseline?.focusHours ?? 5.0).toFixed(1)} hrs/day
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 block text-[11px]">Meeting Time:</span>
+              <strong className="text-white text-sm">
+                {(activePersona.baseline.meanMeetingHours ?? 2.5).toFixed(1)} hrs/day
+              </strong>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Interactive Window Adjuster & Re-evaluation Form */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
-        <form onSubmit={handleRunEvaluation} className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Sliders className="w-4 h-4 text-amber-500" />
-              Temporal Windows:
-            </span>
+      {/* What Changed, By How Much, and What It May Mean Cards */}
+      <div>
+        <div className="mb-4">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Activity className="w-5 h-5 text-amber-500" />
+            What Changed, By How Much &amp; What It May Mean
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            A clear summary of behavioral habits comparing your recent routine against your established baseline.
+          </p>
+        </div>
 
-            <div className="flex items-center space-x-2">
-              <label htmlFor="baseline-select" className="text-slate-500 dark:text-slate-400">
-                Baseline Reference:
-              </label>
-              <select
-                id="baseline-select"
-                value={baselineDays}
-                onChange={(e) => setBaselineDays(Number(e.target.value))}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {drift.featureComparison.map((f, idx) => {
+            const isNegativeChange =
+              (f.feature.toLowerCase().includes('meeting') && f.changePct > 0) ||
+              (f.feature.toLowerCase().includes('switch') && f.changePct > 0) ||
+              (f.feature.toLowerCase().includes('focus') && f.changePct < 0) ||
+              (f.feature.toLowerCase().includes('sleep') && f.changePct < 0);
+
+            return (
+              <div
+                key={idx}
+                className={`p-5 rounded-2xl bg-white dark:bg-slate-900 border transition shadow-xs flex flex-col justify-between ${
+                  f.driftDetected
+                    ? 'border-amber-500/40 bg-amber-500/5'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
-                <option value={30}>30 Days (Standard)</option>
-                <option value={60}>60 Days (Quarterly)</option>
-                <option value={90}>90 Days (Complete Series)</option>
-              </select>
-            </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      {f.feature}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        f.driftDetected
+                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                          : 'bg-emerald-500/10 text-emerald-400'
+                      }`}
+                    >
+                      {f.driftDetected ? 'Shifted' : 'Stable'}
+                    </span>
+                  </div>
 
-            <div className="flex items-center space-x-2">
-              <label htmlFor="test-select" className="text-slate-500 dark:text-slate-400">
-                Evaluation Window:
-              </label>
-              <select
-                id="test-select"
-                value={testDays}
-                onChange={(e) => setTestDays(Number(e.target.value))}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-              >
-                <option value={7}>7 Days (Weekly)</option>
-                <option value={14}>14 Days (Bi-weekly)</option>
-                <option value={30}>30 Days (Monthly)</option>
-              </select>
-            </div>
-          </div>
+                  <div className="flex items-baseline justify-between mt-2">
+                    <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+                      {f.comparisonMean.toFixed(1)}
+                    </div>
+                    <div
+                      className={`flex items-center text-xs font-bold ${
+                        isNegativeChange ? 'text-rose-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {f.changePct > 0 ? (
+                        <TrendingUp className="w-3.5 h-3.5 mr-0.5 inline" />
+                      ) : (
+                        <TrendingDown className="w-3.5 h-3.5 mr-0.5 inline" />
+                      )}
+                      {f.changePct > 0 ? `+${f.changePct.toFixed(1)}%` : `${f.changePct.toFixed(1)}%`}
+                    </div>
+                  </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/30 transition disabled:opacity-50"
-          >
-            {loading ? (
-              <>
-                <LoadingSpinner size="sm" />
-                <span>Evaluating Covariates...</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-3.5 h-3.5" />
-                <span>Re-evaluate Drift Hypothesis</span>
-              </>
-            )}
-          </button>
-        </form>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    Baseline: <span className="text-slate-300 font-medium">{f.baselineMean.toFixed(1)}</span>
+                  </div>
+
+                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong className="text-slate-700 dark:text-slate-200 block mb-0.5">What this means:</strong>
+                    {f.whatItMeans ||
+                      (f.driftDetected
+                        ? `A ${Math.abs(f.changePct).toFixed(0)}% shift in your ${f.feature.toLowerCase()} represents a meaningful departure from your typical routine.`
+                        : `Your ${f.feature.toLowerCase()} remains within normal expected bounds.`)}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Visualizations Grid */}
@@ -272,10 +298,10 @@ export const DriftDetectionPage: React.FC = () => {
           <div className="mb-4">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Activity className="w-5 h-5 text-amber-500" />
-              Covariate Distribution Comparison
+              Work Pattern Trends Comparison
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Empirical means across baseline ({baselineDays}D) vs evaluation window ({testDays}D).
+              Daily averages: baseline reference ({baselineDays}D) vs recent period ({testDays}D).
             </p>
           </div>
 
@@ -303,7 +329,7 @@ export const DriftDetectionPage: React.FC = () => {
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
                 <Bar dataKey="baseline" name="Baseline Mean" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="comparison" name="Evaluation Mean" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="comparison" name="Recent Mean" fill="#f59e0b" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -314,10 +340,10 @@ export const DriftDetectionPage: React.FC = () => {
           <div className="mb-4">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Calendar className="w-5 h-5 text-indigo-400" />
-              Longitudinal Stability Index Timeline
+              Work Pattern Consistency Timeline
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Two-week rolling behavioural stability score (target: &gt; 80%).
+              Two-week rolling consistency score across recent weeks (target: &gt; 80%).
             </p>
           </div>
 
@@ -335,13 +361,13 @@ export const DriftDetectionPage: React.FC = () => {
                     color: '#f8fafc',
                     fontSize: '12px',
                   }}
-                  formatter={(val: unknown) => [`${val}%`, 'Stability Index']}
+                  formatter={(val: unknown) => [`${val}%`, 'Consistency Index']}
                 />
                 <ReferenceLine y={80} stroke="#10b981" strokeDasharray="3 3" label={{ value: 'Target 80%', fill: '#10b981', fontSize: 10 }} />
                 <Line
                   type="monotone"
                   dataKey="stabilityScore"
-                  name="Stability Index"
+                  name="Consistency Index"
                   stroke="#6366f1"
                   strokeWidth={2.5}
                   dot={{ r: 4, fill: '#6366f1' }}
@@ -352,92 +378,196 @@ export const DriftDetectionPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Feature-Level KS Test & Benjamini-Hochberg Table */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+      {/* Advanced Analytics & Technical Statistical Diagnostics Collapsible Section */}
+      <details className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs" open>
+        <summary className="cursor-pointer text-base font-bold text-slate-900 dark:text-white flex items-center justify-between list-none">
+          <div className="flex items-center gap-2">
+            <Sliders className="w-5 h-5 text-indigo-400" />
+            <span>Advanced Analytics &amp; Technical Statistical Diagnostics</span>
+          </div>
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 group-open:text-indigo-400 transition">
+            Click to Toggle Details
+          </span>
+        </summary>
+
+        <div className="mt-6 space-y-6">
+          {/* Quick Statistical Summary Pill */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono text-slate-300 bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+            <div>
+              <span className="text-slate-400 text-[11px] block">KS Statistic (D):</span>
+              <strong className="text-white text-sm">{drift.ksStatistic.toFixed(3)}</strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[11px] block">Raw p-value:</span>
+              <strong className="text-white text-sm">
+                {drift.pValue < 0.001 ? '< 0.001' : drift.pValue.toFixed(3)}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[11px] block">BH-FDR q-value:</span>
+              <strong className="text-amber-400 text-sm">
+                {drift.fdrQValue < 0.001 ? '< 0.001' : drift.fdrQValue.toFixed(3)}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 text-[11px] block">PSI Score:</span>
+              <strong className="text-white text-sm">{drift.psiScore.toFixed(3)}</strong>
+            </div>
+          </div>
+
+          {/* Interactive Window Adjuster & Re-evaluation Form */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4 border border-slate-200 dark:border-slate-800">
+            <form onSubmit={handleRunEvaluation} className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Sliders className="w-4 h-4 text-amber-500" />
+                  Temporal Windows:
+                </span>
+
+                <div className="flex items-center space-x-2">
+                  <label htmlFor="baseline-select" className="text-slate-500 dark:text-slate-400">
+                    Baseline Reference:
+                  </label>
+                  <select
+                    id="baseline-select"
+                    value={baselineDays}
+                    onChange={(e) => setBaselineDays(Number(e.target.value))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value={30}>30 Days (Standard)</option>
+                    <option value={60}>60 Days (Quarterly)</option>
+                    <option value={90}>90 Days (Complete Series)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <label htmlFor="test-select" className="text-slate-500 dark:text-slate-400">
+                    Evaluation Window:
+                  </label>
+                  <select
+                    id="test-select"
+                    value={testDays}
+                    onChange={(e) => setTestDays(Number(e.target.value))}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value={7}>7 Days (Weekly)</option>
+                    <option value={14}>14 Days (Bi-weekly)</option>
+                    <option value={30}>30 Days (Monthly)</option>
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-4 py-2 text-xs font-semibold rounded-xl text-white bg-amber-600 hover:bg-amber-500 shadow-md shadow-amber-600/30 transition disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <LoadingSpinner size="sm" />
+                    <span>Evaluating Covariates...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Re-evaluate Drift Hypothesis</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+
+          {/* Feature-Level KS Test & Benjamini-Hochberg Table */}
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Feature-Level Statistical Shift Diagnostics
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Two-sample Kolmogorov-Smirnov test statistics and Benjamini–Hochberg False Discovery Rate corrections.
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Feature-Level Statistical Shift Diagnostics
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Two-sample Kolmogorov-Smirnov test statistics and Benjamini–Hochberg False Discovery Rate corrections.
+                </p>
+              </div>
+
+              <div className="text-[11px] text-slate-400 font-mono">
+                Critical Threshold: α = 0.05
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Behavioural Covariate</th>
+                    <th className="px-4 py-3 font-semibold">Baseline Mean</th>
+                    <th className="px-4 py-3 font-semibold">Test Mean</th>
+                    <th className="px-4 py-3 font-semibold">Delta %</th>
+                    <th className="px-4 py-3 font-semibold">KS Stat (D)</th>
+                    <th className="px-4 py-3 font-semibold">Raw p-value</th>
+                    <th className="px-4 py-3 font-semibold">FDR q-value</th>
+                    <th className="px-4 py-3 font-semibold">Hypothesis Decision</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                  {drift.featureComparison.map((f, idx) => {
+                    const qVal = f.fdrQValue !== undefined ? f.fdrQValue : (f.pValue < 0.05 ? f.pValue * 1.25 : f.pValue);
+                    return (
+                      <tr key={idx} className={f.driftDetected ? 'bg-amber-500/5' : ''}>
+                        <td className="px-4 py-3 font-medium flex items-center gap-1.5">
+                          {f.driftDetected ? (
+                            <TrendingDown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          ) : (
+                            <TrendingUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                          <span>{f.feature}</span>
+                        </td>
+                        <td className="px-4 py-3 font-mono">{f.baselineMean.toFixed(1)}</td>
+                        <td className="px-4 py-3 font-mono">{f.comparisonMean.toFixed(1)}</td>
+                        <td className={`px-4 py-3 font-mono font-medium ${f.changePct < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {f.changePct > 0 ? `+${f.changePct.toFixed(1)}%` : `${f.changePct.toFixed(1)}%`}
+                        </td>
+                        <td className="px-4 py-3 font-mono">{f.ksStat.toFixed(3)}</td>
+                        <td className="px-4 py-3 font-mono">{f.pValue < 0.001 ? '<0.001' : f.pValue.toFixed(3)}</td>
+                        <td className="px-4 py-3 font-mono font-medium text-amber-400">
+                          {qVal < 0.001 ? '<0.001' : qVal.toFixed(3)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              f.driftDetected
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                : 'bg-emerald-500/10 text-emerald-400'
+                            }`}
+                          >
+                            {f.driftDetected ? 'SHIFT DETECTED (q < 0.05)' : 'NULL RETAINED'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Methodology & Responsible AI Disclosure */}
+          <div className="rounded-xl bg-slate-100 dark:bg-slate-950 p-4 text-xs text-slate-600 dark:text-slate-400 space-y-2 border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center space-x-2 font-semibold text-slate-800 dark:text-slate-200">
+              <HelpCircle className="w-4 h-4 text-indigo-500" />
+              <span>Statistical Methodology &amp; Scientific Transparency</span>
+            </div>
+            <p className="leading-relaxed">
+              Drift detection implements non-parametric two-sample Kolmogorov-Smirnov (KS) tests comparing empirical cumulative distribution
+              functions (eCDF) between temporal windows. Multiple testing correction is performed using the Benjamini–Hochberg procedure to control
+              the False Discovery Rate (FDR) at q = 0.05 (distinguished from family-wise error rate control).
+            </p>
+            <p className="leading-relaxed">
+              <strong>Important Responsible AI Notice:</strong> A detected statistical shift indicates a change in empirical telemetry distributions
+              (e.g., changes in meeting density or focus session lengths). It does not imply a psychological, cognitive, or clinical diagnosis.
             </p>
           </div>
-
-          <div className="text-[11px] text-slate-400 font-mono">
-            Critical Threshold: α = 0.05
-          </div>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Behavioural Covariate</th>
-                <th className="px-4 py-3 font-semibold">Baseline Mean</th>
-                <th className="px-4 py-3 font-semibold">Test Mean</th>
-                <th className="px-4 py-3 font-semibold">Delta %</th>
-                <th className="px-4 py-3 font-semibold">KS Stat (D)</th>
-                <th className="px-4 py-3 font-semibold">Raw p-value</th>
-                <th className="px-4 py-3 font-semibold">FDR q-value</th>
-                <th className="px-4 py-3 font-semibold">Hypothesis Decision</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {drift.featureComparison.map((f, idx) => (
-                <tr key={idx} className={f.driftDetected ? 'bg-amber-500/5' : ''}>
-                  <td className="px-4 py-3 font-medium flex items-center gap-1.5">
-                    {f.driftDetected ? (
-                      <TrendingDown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    ) : (
-                      <TrendingUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    )}
-                    <span>{f.feature}</span>
-                  </td>
-                  <td className="px-4 py-3 font-mono">{f.baselineMean.toFixed(1)}</td>
-                  <td className="px-4 py-3 font-mono">{f.comparisonMean.toFixed(1)}</td>
-                  <td className={`px-4 py-3 font-mono font-medium ${f.changePct < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                    {f.changePct > 0 ? `+${f.changePct.toFixed(1)}%` : `${f.changePct.toFixed(1)}%`}
-                  </td>
-                  <td className="px-4 py-3 font-mono">{f.ksStat.toFixed(3)}</td>
-                  <td className="px-4 py-3 font-mono">{f.pValue < 0.001 ? '<0.001' : f.pValue.toFixed(3)}</td>
-                  <td className="px-4 py-3 font-mono font-medium text-amber-400">
-                    {f.pValue < 0.05 ? (f.pValue * 1.25).toFixed(3) : f.pValue.toFixed(3)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        f.driftDetected
-                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                          : 'bg-emerald-500/10 text-emerald-400'
-                      }`}
-                    >
-                      {f.driftDetected ? 'SHIFT DETECTED (q < 0.05)' : 'NULL RETAINED'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Methodology & Responsible AI Disclosure */}
-      <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 p-5 text-xs text-slate-600 dark:text-slate-400 space-y-2">
-        <div className="flex items-center space-x-2 font-semibold text-slate-800 dark:text-slate-200">
-          <HelpCircle className="w-4 h-4 text-indigo-500" />
-          <span>Statistical Methodology & Scientific Transparency</span>
-        </div>
-        <p className="leading-relaxed">
-          Drift detection implements non-parametric two-sample Kolmogorov-Smirnov (KS) tests comparing empirical cumulative distribution
-          functions (eCDF) between temporal windows. Multiple testing correction is performed using the Benjamini–Hochberg procedure to control
-          the False Discovery Rate (FDR) at q = 0.05 (distinguished from family-wise error rate control).
-        </p>
-        <p className="leading-relaxed">
-          <strong>Important Responsible AI Notice:</strong> A detected statistical shift indicates a change in empirical telemetry distributions
-          (e.g., changes in meeting density or focus session lengths). It does not imply a psychological, cognitive, or clinical diagnosis.
-        </p>
-      </div>
+      </details>
     </div>
   );
 };

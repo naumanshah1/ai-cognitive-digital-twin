@@ -152,14 +152,14 @@ export const UserOverviewPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider">Behavioural Baseline</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Work Pattern Consistency</span>
             <BrainCircuit className="w-4 h-4 text-indigo-500" />
           </div>
           <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
-            {isDemoMode ? `${(activePersona.baseline.stabilityIndex * 100).toFixed(0)}% Stable` : totalInquiries > 0 ? 'Active' : 'Calibrated'}
+            {isDemoMode ? `${activePersona.baseline.stabilityIndex.toFixed(0)}% Consistent` : totalInquiries > 0 ? 'Active' : 'Calibrated'}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-            Mean Focus Duration: <strong className="text-slate-900 dark:text-white">{activePersona.baseline.meanFocusHours.toFixed(1)} hrs/day</strong> • Baseline meeting load: <strong className="text-slate-900 dark:text-white">{activePersona.baseline.meanMeetingHours.toFixed(1)} hrs/day</strong>.
+            Focus Trend: <strong className="text-slate-900 dark:text-white">{activePersona.baseline.meanFocusHours.toFixed(1)} hrs/day</strong> • Meeting Time: <strong className="text-slate-900 dark:text-white">{activePersona.baseline.meanMeetingHours.toFixed(1)} hrs/day</strong>.
           </p>
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
             <Link
@@ -173,35 +173,37 @@ export const UserOverviewPage: React.FC = () => {
 
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider">Drift Alert Status</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Work Pattern Changes</span>
             <Activity className="w-4 h-4 text-cyan-500" />
           </div>
           <p className={`text-3xl font-extrabold ${activePersona.driftStatus.status === 'DRIFT_DETECTED' ? 'text-amber-400' : 'text-emerald-400'}`}>
-            {activePersona.driftStatus.status === 'DRIFT_DETECTED' ? 'Shift Detected' : 'Stable'}
+            {activePersona.driftStatus.status === 'DRIFT_DETECTED' ? 'Shift Detected' : 'Routine Stable'}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-            Kolmogorov-Smirnov test: <strong className="text-slate-900 dark:text-white">p = {activePersona.driftStatus.pValue.toFixed(2)}</strong> ({activePersona.driftStatus.status === 'DRIFT_DETECTED' ? 'Covariate drift flagged' : 'No significant shift detected'}).
+            {activePersona.driftStatus.status === 'DRIFT_DETECTED'
+              ? (activePersona.driftStatus.featureComparison?.[0]?.whatItMeans || 'Noticeable shift observed in your daily work habits compared to baseline.')
+              : 'Work habits and focus schedules remain steady within normal baseline limits.'}
           </p>
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
             <Link
               to="/app/drift"
               className="text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline inline-flex items-center"
             >
-              View Drift Diagnostics <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              View Pattern Changes <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Link>
           </div>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider">Action Plans</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Suggested Next Step</span>
             <Sparkles className="w-4 h-4 text-purple-500" />
           </div>
           <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
-            {activePersona.recommendations.length} Active
+            {activePersona.recommendations.length} Actionable Tips
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-            Prioritized evidence-linked interventions ready for review in recommendations centre.
+            {activePersona.recommendations[0]?.title || 'Prioritized tips to protect deep work and balance meetings.'}
           </p>
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
             <Link
