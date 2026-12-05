@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
+from typing import Any
 
 # Ensure repository root is on sys.path
 repo_root = Path(__file__).resolve().parent.parent
@@ -527,11 +528,13 @@ if __name__ == "__main__":
     parser.add_argument("--days", type=int, default=90, help="Number of days per user")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--criterion", type=str, default="val_rmse", help="Selection criterion (val_rmse, val_mae, val_r2)")
+    parser.add_argument("--output-root", type=Path, default=repo_root, help="Root directory for generated artifacts and reports")
     args = parser.parse_args()
 
     run_milestone4_experiments(
         n_users=args.users,
         n_days=args.days,
         seed=args.seed,
+        output_root=args.output_root,
         selection_criterion=args.criterion,
     )

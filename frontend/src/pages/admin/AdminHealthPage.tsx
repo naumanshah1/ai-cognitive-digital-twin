@@ -65,6 +65,43 @@ export const AdminHealthPage: React.FC = () => {
   const db = readiness?.components?.database;
   const models = readiness?.components?.models || readiness?.components?.ml_pipeline;
 
+  const isHealthyGateway =
+    !error &&
+    health?.status === 'ok' &&
+    (!readiness || readiness.status === 'ready') &&
+    (!diagnostics || diagnostics.status === 'healthy');
+
+  const isDegradedGateway =
+    !error &&
+    health?.status === 'ok' &&
+    (diagnostics?.status === 'degraded' || models?.status === 'degraded');
+
+  const gatewayDotClass = isHealthyGateway
+    ? 'bg-emerald-500 animate-pulse'
+    : isDegradedGateway
+    ? 'bg-amber-400'
+    : 'bg-rose-500';
+
+  const dbDiagStatus = diagnostics?.database?.status;
+  const dbDiagBadgeClass =
+    dbDiagStatus === 'ready'
+      ? 'bg-emerald-500/20 text-emerald-300'
+      : dbDiagStatus === 'unreachable'
+      ? 'bg-rose-500/20 text-rose-300'
+      : 'bg-slate-800 text-slate-300';
+
+  const engineDiagStatus = diagnostics?.cognitive_engine?.status;
+  const engineDiagBadgeClass =
+    engineDiagStatus === 'ready'
+      ? 'bg-purple-500/20 text-purple-300'
+      : engineDiagStatus === 'degraded'
+      ? 'bg-amber-500/20 text-amber-300'
+      : engineDiagStatus === 'unavailable'
+      ? 'bg-rose-500/20 text-rose-300'
+      : 'bg-slate-800 text-slate-300';
+
+  const geminiKeyConfigured = diagnostics?.cognitive_engine?.gemini_key_configured;
+
   return (
     <div className="space-y-6">
       {/* Title */}
@@ -78,7 +115,7 @@ export const AdminHealthPage: React.FC = () => {
             System Health & Infrastructure
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Real-time probes for FastAPI application server, live PostgreSQL connection pool, and ML model runtime.
+            Real-time probes for FastAPI application server, database connection pool, and ML model runtime.
           </p>
         </div>
 
@@ -105,7 +142,7 @@ export const AdminHealthPage: React.FC = () => {
       <div className="bg-slate-900/90 p-6 rounded-2xl border border-slate-800 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
+            <div className={`w-3 h-3 rounded-full ${gatewayDotClass}`} />
             <span className="text-base font-semibold text-white">
               Primary Gateway Status
             </span>
@@ -137,11 +174,16 @@ export const AdminHealthPage: React.FC = () => {
                 }`}
               />
               <span className="text-sm font-semibold text-white capitalize">
-                {health?.status === 'ok' ? 'Online & Healthy' : 'Unhealthy / Offline'}
+                {health?.status === 'ok'
+                  ? 'Online & Healthy'
+                  : loading
+                  ? 'Checking...'
+                  : 'Unhealthy / Offline'}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Environment: <span className="font-mono text-slate-400">{health?.environment || 'development'}</span> • v{health?.version || '1.0.0'}
+              Environment: <span className="font-mono text-slate-400">{health?.environment ?? 'N/A'}</span> •{' '}
+              {health?.version ? `v${health.version}` : 'vN/A'}
             </p>
           </div>
 
@@ -152,15 +194,28 @@ export const AdminHealthPage: React.FC = () => {
             <div className="flex items-center space-x-2 mt-1">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  db?.status === 'ready' ? 'bg-emerald-500' : 'bg-amber-400'
+                  db?.status === 'ready'
+                    ? 'bg-emerald-500'
+                    : db?.status === 'unreachable'
+                    ? 'bg-rose-500'
+                    : 'bg-slate-500'
                 }`}
               />
               <span className="text-sm font-semibold text-white capitalize">
-                {db?.status === 'ready' ? 'PostgreSQL Connected' : 'Unready / Connecting'}
+                {db?.status === 'ready'
+                  ? 'Connected'
+                  : db?.status === 'unreachable'
+                  ? 'Unreachable'
+                  : readiness
+                  ? 'Unready'
+                  : 'Unavailable'}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Latency: <span className="font-mono text-slate-400">{db?.latency_ms ? `${db.latency_ms.toFixed(1)}ms` : '0.8ms'}</span>
+              Latency:{' '}
+              <span className="font-mono text-slate-400">
+                {typeof db?.latency_ms === 'number' ? `${db.latency_ms.toFixed(1)}ms` : 'N/A'}
+              </span>
             </p>
           </div>
 
@@ -171,15 +226,31 @@ export const AdminHealthPage: React.FC = () => {
             <div className="flex items-center space-x-2 mt-1">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  models?.status === 'ready' ? 'bg-emerald-500' : 'bg-amber-400'
+                  models?.status === 'ready'
+                    ? 'bg-emerald-500'
+                    : models?.status === 'standby'
+                    ? 'bg-cyan-400'
+                    : models?.status === 'degraded'
+                    ? 'bg-amber-400'
+                    : models?.status === 'unavailable'
+                    ? 'bg-rose-500'
+                    : 'bg-slate-500'
                 }`}
               />
               <span className="text-sm font-semibold text-white capitalize">
-                {models?.status === 'ready' ? 'Pipeline Operational' : 'Degraded'}
+                {models?.status === 'ready'
+                  ? 'Pipeline Ready'
+                  : models?.status === 'standby'
+                  ? 'Standby (Lazy Init)'
+                  : models?.status === 'degraded'
+                  ? 'Degraded'
+                  : models?.status === 'unavailable'
+                  ? 'Unavailable'
+                  : 'Unknown'}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              LangGraph + Gemini Agent runtime
+              LangGraph + ML runtime
             </p>
           </div>
         </div>
@@ -192,10 +263,10 @@ export const AdminHealthPage: React.FC = () => {
           <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
             <div className="flex items-center space-x-2.5">
               <Database className="w-5 h-5 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white">PostgreSQL Connection Pool</h3>
+              <h3 className="text-sm font-bold text-white">Database Connection Pool</h3>
             </div>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold uppercase">
-              {diagnostics?.database?.status || 'Connected'}
+            <span className={`text-[11px] px-2 py-0.5 rounded font-semibold uppercase ${dbDiagBadgeClass}`}>
+              {dbDiagStatus ?? 'Unknown'}
             </span>
           </div>
 
@@ -203,25 +274,29 @@ export const AdminHealthPage: React.FC = () => {
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Dialect & Driver:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.database?.dialect || 'postgresql+psycopg'}
+                {diagnostics?.database?.dialect ?? 'N/A'}
               </span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Target Database:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.database?.database_name || 'cognitive_twin'}
+                {diagnostics?.database?.database_name ?? 'N/A'}
               </span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Pool Max Size / Overflow:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.database?.pool_size ?? 10} (overflow: {diagnostics?.database?.overflow ?? 5})
+                {diagnostics?.database?.pool_size != null
+                  ? `${diagnostics.database.pool_size} (overflow: ${diagnostics.database.overflow ?? diagnostics.database.max_overflow ?? 0})`
+                  : 'N/A'}
               </span>
             </div>
             <div className="flex justify-between py-1.5">
               <span className="text-slate-400">Checked In / Active:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.database?.checked_in ?? 10} / {diagnostics?.database?.checked_out ?? 0}
+                {diagnostics?.database?.checked_in != null && diagnostics?.database?.checked_out != null
+                  ? `${diagnostics.database.checked_in} / ${diagnostics.database.checked_out}`
+                  : 'N/A'}
               </span>
             </div>
           </div>
@@ -234,8 +309,8 @@ export const AdminHealthPage: React.FC = () => {
               <Cpu className="w-5 h-5 text-purple-400" />
               <h3 className="text-sm font-bold text-white">Cognitive Agent Engine</h3>
             </div>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-semibold uppercase">
-              {diagnostics?.cognitive_engine?.status || 'Operational'}
+            <span className={`text-[11px] px-2 py-0.5 rounded font-semibold uppercase ${engineDiagBadgeClass}`}>
+              {engineDiagStatus ?? 'Unknown'}
             </span>
           </div>
 
@@ -243,25 +318,41 @@ export const AdminHealthPage: React.FC = () => {
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Default Execution Mode:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.cognitive_engine?.default_mode || 'llm:gemini'}
+                {diagnostics?.cognitive_engine?.default_mode ?? 'N/A'}
               </span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">Gemini Model Configured:</span>
               <span className="font-mono text-slate-200">
-                {diagnostics?.cognitive_engine?.gemini_model_name || 'gemini-2.5-flash'}
+                {diagnostics?.cognitive_engine?.gemini_model_name ?? 'N/A'}
               </span>
             </div>
             <div className="flex justify-between py-1.5 border-b border-slate-800/60">
               <span className="text-slate-400">API Key Configured:</span>
-              <span className="text-emerald-400 font-semibold">
-                {diagnostics?.cognitive_engine?.gemini_key_configured ? 'Yes (Server-Side)' : 'Yes'}
+              <span
+                className={`font-semibold ${
+                  geminiKeyConfigured === true
+                    ? 'text-emerald-400'
+                    : geminiKeyConfigured === false
+                    ? 'text-amber-400'
+                    : 'text-slate-400'
+                }`}
+              >
+                {geminiKeyConfigured === true
+                  ? 'Yes (Server-Side)'
+                  : geminiKeyConfigured === false
+                  ? 'No (Not Configured)'
+                  : 'Unknown'}
               </span>
             </div>
             <div className="flex justify-between py-1.5">
-              <span className="text-slate-400">Multi-Tool Reasoning:</span>
+              <span className="text-slate-400">Runtime Estimators:</span>
               <span className="text-slate-200">
-                Temporal, Drift, Recommendations, Counterfactual
+                {diagnostics?.cognitive_engine?.models_initialized === true
+                  ? 'Initialized'
+                  : diagnostics?.cognitive_engine?.models_initialized === false
+                  ? 'Standby (Lazy Init)'
+                  : 'Unknown'}
               </span>
             </div>
           </div>

@@ -18,10 +18,11 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ErrorAlert } from '../components/common/ErrorAlert';
 import { EmptyState } from '../components/common/EmptyState';
+import { ExecutionSnapshotSections } from '../components/history/ExecutionSnapshotSections';
 
 export const ExecutionHistoryPage: React.FC = () => {
-  const { user } = useAuth();
-  const { isDemoMode, activePersona } = useDemo();
+  const { user, loadingUser } = useAuth();
+  const { isExplicitDemo, activePersona, setDemoMode } = useDemo();
 
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -40,103 +41,101 @@ export const ExecutionHistoryPage: React.FC = () => {
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const fetchHistory = async () => {
+    if (loadingUser) return;
+
+    if (isExplicitDemo) {
+      const demoItems: HistoryItem[] = (activePersona.sampleAgentHistory || []).map((h) => ({
+        id: h.id,
+        request_id: h.requestId,
+        user_id: activePersona.name,
+        user_goal: h.userGoal,
+        status: h.status,
+        provider: h.provider,
+        model: 'demo_fixture',
+        execution_mode: 'synthetic_demo',
+        execution_latency: h.executionLatency,
+        findings_count: h.findingsCount,
+        recommendations_count: h.recommendationsCount,
+        simulation_performed: false,
+        verification_passed: true,
+        created_at: h.createdAt,
+      }));
+      setItems(demoItems);
+      setTotal(demoItems.length);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    if (!user) {
+      setItems([]);
+      setTotal(0);
+      setError('Authenticated user session is required to load execution audit history.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
       const offset = (page - 1) * limit;
       const res = await apiClient.getHistory(limit, offset);
-      if (res.items && res.items.length > 0) {
-        setItems(res.items);
-        setTotal(res.total);
-      } else if (isDemoMode && activePersona.sampleAgentHistory) {
-        // Fallback to active persona's deterministic fixtures in demo mode
-        const demoItems: HistoryItem[] = activePersona.sampleAgentHistory.map((h) => ({
-          id: h.id,
-          request_id: h.requestId,
-          user_id: user?.display_name || user?.email || activePersona.name,
-          user_goal: h.userGoal,
-          status: h.status,
-          provider: h.provider,
-          model: 'gemini-1.5-pro',
-          execution_mode: 'deterministic',
-          execution_latency: h.executionLatency,
-          findings_count: h.findingsCount,
-          recommendations_count: h.recommendationsCount,
-          simulation_performed: false,
-          verification_passed: true,
-          created_at: h.createdAt,
-        }));
-        setItems(demoItems);
-        setTotal(demoItems.length);
-      } else {
-        setItems([]);
-        setTotal(0);
-      }
-    } catch {
-      // In demo mode, fallback cleanly to persona fixtures instead of breaking
-      if (isDemoMode && activePersona.sampleAgentHistory) {
-        const demoItems: HistoryItem[] = activePersona.sampleAgentHistory.map((h) => ({
-          id: h.id,
-          request_id: h.requestId,
-          user_id: user?.display_name || user?.email || activePersona.name,
-          user_goal: h.userGoal,
-          status: h.status,
-          provider: h.provider,
-          model: 'gemini-1.5-pro',
-          execution_mode: 'deterministic',
-          execution_latency: h.executionLatency,
-          findings_count: h.findingsCount,
-          recommendations_count: h.recommendationsCount,
-          simulation_performed: false,
-          verification_passed: true,
-          created_at: h.createdAt,
-        }));
-        setItems(demoItems);
-        setTotal(demoItems.length);
-      } else {
-        setError('Audit records are temporarily unavailable. Please retry shortly.');
-      }
+      setItems(res.items || []);
+      setTotal(res.total ?? (res.items?.length || 0));
+    } catch (err: unknown) {
+      setItems([]);
+      setTotal(0);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Audit records are temporarily unavailable. Please retry shortly.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchHistory();
-  }, [page, limit, statusFilter, user, isDemoMode, activePersona]);
+    void fetchHistory();
+  }, [page, limit, statusFilter, user?.id, loadingUser, isExplicitDemo, activePersona.id]);
 
   const handleInspect = async (requestId: string) => {
     setSelectedRequestId(requestId);
     setDetailLoading(true);
     setDetailError(null);
 
-    // Check if it's a demo persona item
-    const demoItem = activePersona.sampleAgentHistory?.find((h) => h.requestId === requestId);
-    if (demoItem) {
-      setDetail({
-        id: demoItem.id,
-        request_id: demoItem.requestId,
-        user_id: user?.display_name || user?.email || activePersona.name,
-        user_goal: demoItem.userGoal,
-        status: demoItem.status,
-        provider: demoItem.provider,
-        model: 'gemini-1.5-pro',
-        execution_mode: 'deterministic',
-        execution_latency: demoItem.executionLatency,
-        findings_count: demoItem.findingsCount,
-        recommendations_count: demoItem.recommendationsCount,
-        simulation_performed: false,
-        verification_passed: true,
-        findings_summary: demoItem.summary,
-        tools_called: demoItem.toolsCalled.map((t) => ({
-          tool_name: t.toolName,
-          status: t.status,
-          duration_ms: t.durationMs,
-        })),
-        created_at: demoItem.createdAt,
-      });
-      setDetailLoading(false);
-      return;
+    if (isExplicitDemo) {
+      const demoItem = activePersona.sampleAgentHistory?.find((h) => h.requestId === requestId);
+      if (demoItem) {
+        setDetail({
+          id: demoItem.id,
+          request_id: demoItem.requestId,
+          user_id: activePersona.name,
+          user_goal: demoItem.userGoal,
+          status: demoItem.status,
+          provider: demoItem.provider,
+          model: 'demo_fixture',
+          execution_mode: 'synthetic_demo',
+          execution_latency: demoItem.executionLatency,
+          findings_count: demoItem.findingsCount,
+          recommendations_count: demoItem.recommendationsCount,
+          simulation_performed: false,
+          verification_passed: true,
+          findings_summary: demoItem.summary,
+          data_source: 'synthetic_demo_telemetry',
+          training_data_source: 'synthetic_demo_telemetry',
+          personalization_scope: 'synthetic_demo_preview',
+          tools_called: demoItem.toolsCalled.map((t) => ({
+            tool_name: t.toolName,
+            status: t.status,
+            executed: true,
+            duration_ms: t.durationMs,
+          })),
+          created_at: demoItem.createdAt,
+        });
+        setDetailLoading(false);
+        return;
+      }
     }
 
     try {
@@ -187,15 +186,33 @@ export const ExecutionHistoryPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchHistory}
-          className="inline-flex items-center space-x-2 px-3.5 py-2 text-xs font-medium rounded-xl text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs self-start sm:self-auto"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-indigo-500" />
-          <span>Refresh Records</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {isExplicitDemo && (
+            <button
+              type="button"
+              onClick={() => setDemoMode(false)}
+              className="px-3.5 py-2 text-xs font-semibold rounded-xl text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition"
+            >
+              Use Live Data
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={fetchHistory}
+            className="inline-flex items-center space-x-2 px-3.5 py-2 text-xs font-medium rounded-xl text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Refresh Records</span>
+          </button>
+        </div>
       </div>
+
+      {isExplicitDemo && (
+        <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/30 p-3.5 text-xs text-cyan-200">
+          <strong className="uppercase tracking-wider mr-2">Synthetic Demo Mode:</strong>
+          Showing illustrative history fixtures for <strong>{activePersona.name}</strong> (synthetic_demo_telemetry).
+        </div>
+      )}
 
       {error && <ErrorAlert title="Audit Record Notice" message={error} onRetry={fetchHistory} />}
 
@@ -227,6 +244,7 @@ export const ExecutionHistoryPage: React.FC = () => {
             >
               <option value="">All Statuses</option>
               <option value="completed">COMPLETED</option>
+              <option value="partial">PARTIAL</option>
               <option value="failed">FAILED</option>
               <option value="rejected">REJECTED</option>
             </select>
@@ -393,19 +411,37 @@ export const ExecutionHistoryPage: React.FC = () => {
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[11px]">Provider / Model</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 font-mono">
-                        {detail.provider}
-                      </span>
+                      <span className="text-slate-400 block text-[11px]">Provider / Mode</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 font-mono">
+                          {detail.provider} ({detail.execution_mode})
+                        </span>
+                        {detail.fallback_used && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                            Fallback
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[11px]">Status</span>
-                      <StatusBadge status={detail.status} size="sm" />
+                      <span className="text-slate-400 block text-[11px]">Status / Verification</span>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <StatusBadge status={detail.status} size="sm" />
+                        <span className={`font-mono text-[10px] font-semibold ${detail.verification_passed ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {detail.verification?.verification_status
+                            ? detail.verification.verification_status.toUpperCase()
+                            : detail.verification_passed
+                            ? 'VERIFIED'
+                            : 'UNVERIFIED'}
+                        </span>
+                      </div>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">Latency</span>
                       <span className="font-mono text-slate-700 dark:text-slate-300">
-                        {detail.execution_latency ? `${(detail.execution_latency * 1000).toFixed(0)} ms` : '—'}
+                        {typeof detail.execution_latency === 'number'
+                          ? `${(detail.execution_latency * 1000).toFixed(0)} ms`
+                          : '—'}
                       </span>
                     </div>
                   </div>
@@ -420,44 +456,36 @@ export const ExecutionHistoryPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Findings Summary */}
-                  {detail.findings_summary && (
-                    <div>
-                      <h5 className="font-semibold text-slate-900 dark:text-white mb-1">
-                        Findings Summary:
-                      </h5>
-                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
-                        {detail.findings_summary}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tools Executed Detail */}
-                  <div>
-                    <h5 className="font-semibold text-slate-900 dark:text-white mb-1">
-                      Tools Called ({detail.tools_called?.length || 0}):
-                    </h5>
-                    {(!detail.tools_called || detail.tools_called.length === 0) ? (
-                      <p className="text-slate-400 italic">No external tools invoked during this agent turn.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {detail.tools_called.map((t: { tool_name: string; status: string; duration_ms?: number }, idx: number) => (
-                          <div
-                            key={idx}
-                            className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-mono text-[11px] flex items-center justify-between"
-                          >
-                            <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                              {t.tool_name}
-                            </span>
-                            <div className="flex items-center space-x-3 text-slate-400">
-                              {t.duration_ms !== undefined && <span>{t.duration_ms.toFixed(0)} ms</span>}
-                              <span className="text-emerald-400 font-semibold">{t.status}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <ExecutionSnapshotSections
+                    summary={detail.findings_summary}
+                    findings={detail.findings}
+                    findingsCount={detail.findings_count}
+                    recommendations={detail.recommendations}
+                    recommendationsCount={detail.recommendations_count}
+                    simulationResult={detail.simulation_result}
+                    simulationPerformed={detail.simulation_performed}
+                    verification={detail.verification}
+                    verificationPassed={detail.verification_passed}
+                    executionStatus={detail.status}
+                    dataSource={detail.data_source}
+                    trainingDataSource={detail.training_data_source}
+                    personalizationScope={detail.personalization_scope}
+                    tools={(detail.tools_called || []).map((t) => ({
+                      toolName: t.tool_name,
+                      status: String(t.status || 'UNKNOWN').toUpperCase(),
+                      executed: t.executed !== undefined ? Boolean(t.executed) : String(t.status || '').toUpperCase() !== 'REJECTED',
+                      durationMs: typeof t.duration_ms === 'number' ? t.duration_ms : null,
+                      dataSource: t.data_source,
+                      trainingDataSource: t.training_data_source,
+                      personalizationScope: t.personalization_scope,
+                      errorMessage: t.error_message,
+                    }))}
+                    disclaimer={detail.disclaimer}
+                    providerMode={detail.provider_mode}
+                    fallbackUsed={detail.fallback_used}
+                    errorCategory={detail.error?.category ?? detail.error_category}
+                    errorMessage={detail.error?.message ?? detail.error_message}
+                  />
                 </div>
               )}
             </div>

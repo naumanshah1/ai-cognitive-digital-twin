@@ -23,10 +23,13 @@ interface AuthContextType {
   isAdmin: boolean
   loadingUser: boolean
   userError: string | null
+  authNotice: string | null
+  setAuthNotice: (notice: string | null) => void
   targetUserId: string
   setTargetUserId: (userId: string) => void
   login: (token: string, user?: UserProfile) => Promise<void>
-  logout: () => void
+  logout: () => Promise<void>
+  clearSession: () => void
   refreshProfile: () => Promise<void>
   switchPersona: (newToken: string) => void
   setManualToken: (newToken: string) => void
@@ -41,6 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
   const [loadingUser, setLoadingUser] = useState<boolean>(true)
   const [userError, setUserError] = useState<string | null>(null)
+  const [authNotice, setAuthNotice] = useState<string | null>(null)
   const [adminTargetUserId, setAdminTargetUserId] = useState<string | null>(
     getStoredTargetUser()
   )
@@ -78,6 +82,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }
 
   const login = async (newToken: string, user?: UserProfile) => {
+    setAuthNotice(null)
     setTokenState(newToken)
     setStoredToken(newToken)
     if (user) {
@@ -88,12 +93,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }
 
-  const logout = () => {
+  const clearSession = () => {
     clearStoredAuth()
     setTokenState(null)
     setUserProfile(null)
     setAdminTargetUserId(null)
     setUserError(null)
+  }
+
+  const logout = async () => {
+    const activeToken = token
+    try {
+      if (activeToken) {
+        await api.logout(activeToken)
+      }
+    } catch {
+      // Clear local credentials even if backend logout fails (network error / expired token)
+    } finally {
+      clearSession()
+    }
   }
 
   const switchPersona = (newToken: string) => {
@@ -144,10 +162,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isAdmin,
         loadingUser,
         userError,
+        authNotice,
+        setAuthNotice,
         targetUserId,
         setTargetUserId,
         login,
         logout,
+        clearSession,
         refreshProfile,
         switchPersona,
         setManualToken,

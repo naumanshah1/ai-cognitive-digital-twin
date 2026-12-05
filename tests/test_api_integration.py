@@ -12,6 +12,7 @@ from sqlalchemy import create_engine
 from app.agent.agent import CognitiveTwinAgent
 from app.agent.providers import MockLLMProvider
 from app.api.dependencies import rate_limiter
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import reset_engine, set_engine
 from app.main import app
@@ -23,6 +24,12 @@ client = TestClient(app)
 @pytest.fixture(scope="module")
 def migrated_db():
     """Applies real Alembic migrations to an isolated temporary SQLite database."""
+    prev_env = os.environ.get("APP_ENV")
+    prev_dev = os.environ.get("ALLOW_DEV_TOKENS")
+    os.environ["APP_ENV"] = "test"
+    os.environ["ALLOW_DEV_TOKENS"] = "true"
+    get_settings.cache_clear()
+
     tf = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
     temp_db_path = tf.name
     tf.close()
@@ -44,6 +51,15 @@ def migrated_db():
 
     agent_service._agent = None
     reset_engine()
+    if prev_env is None:
+        os.environ.pop("APP_ENV", None)
+    else:
+        os.environ["APP_ENV"] = prev_env
+    if prev_dev is None:
+        os.environ.pop("ALLOW_DEV_TOKENS", None)
+    else:
+        os.environ["ALLOW_DEV_TOKENS"] = prev_dev
+    get_settings.cache_clear()
     if os.path.exists(temp_db_path):
         try:
             os.remove(temp_db_path)

@@ -21,6 +21,31 @@ import pandas as pd
 
 from app.ml.drift import DriftDirection, DriftStatus, UserDriftReport
 
+DEFAULT_RECOMMENDATION_DISCLAIMER = (
+    "This suggestion is an exploratory heuristic derived from available behavioral telemetry patterns. "
+    "It is optional and does not constitute a clinical, psychological, or medical recommendation."
+)
+
+
+def build_recommendation_disclaimer(data_source: Optional[str] = None) -> str:
+    """Return a non-clinical recommendation disclaimer matching the input telemetry provenance."""
+    if data_source == "real_user_telemetry":
+        return (
+            "This suggestion is an exploratory heuristic derived from your recorded behavioral telemetry patterns. "
+            "It is optional and does not constitute a clinical, psychological, or medical recommendation."
+        )
+    if data_source == "synthetic_demo_telemetry":
+        return (
+            "This suggestion is an exploratory heuristic derived from synthetic demo telemetry patterns. "
+            "It is optional and does not constitute a clinical, psychological, or medical recommendation."
+        )
+    if data_source == "mixed":
+        return (
+            "This suggestion is an exploratory heuristic derived from mixed recorded user and synthetic demo telemetry patterns. "
+            "It is optional and does not constitute a clinical, psychological, or medical recommendation."
+        )
+    return DEFAULT_RECOMMENDATION_DISCLAIMER
+
 
 class RecommendationCategory(str, Enum):
     """Categorical classification of behavioural suggestions."""
@@ -57,10 +82,7 @@ class RecommendationItem:
     confidence: ConfidenceLevel
     priority_score: float  # Bounded in [0.0, 1.0]
     limitations: str
-    disclaimer: str = (
-        "This suggestion is an exploratory heuristic derived from synthetic telemetry patterns. "
-        "It is optional and does not constitute a clinical, psychological, or medical recommendation."
-    )
+    disclaimer: str = DEFAULT_RECOMMENDATION_DISCLAIMER
 
     def to_dict(self) -> dict[str, Any]:
         """Convert recommendation to a clean serializable dictionary."""
@@ -89,11 +111,13 @@ class RecommendationReport:
     recommendations: list[RecommendationItem] = field(default_factory=list)
     audit_summary: dict[str, Any] = field(default_factory=dict)
     insufficient_data: bool = False
+    data_source: str = "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "user_id": self.user_id,
             "evaluation_date": self.evaluation_date,
+            "data_source": self.data_source,
             "recommendation_count": len(self.recommendations),
             "insufficient_data": self.insufficient_data,
             "audit_summary": self.audit_summary,
@@ -153,6 +177,7 @@ def generate_recommendations(
     cluster_profile: Optional[dict[str, Any]] = None,
     min_monitoring_days: int = 4,
     monitoring_window_days: int = 7,
+    data_source: Optional[str] = None,
 ) -> RecommendationReport:
     """Generate deterministic, evidence-based recommendations for a single user.
 
@@ -167,16 +192,27 @@ def generate_recommendations(
         cluster_profile: Optional clustering metadata or cluster assignment.
         min_monitoring_days: Minimum valid records required for confident suggestions.
         monitoring_window_days: Days lookback for monitoring window (default 7).
+        data_source: Explicit input telemetry provenance ('real_user_telemetry',
+            'synthetic_demo_telemetry', 'mixed', or 'unknown').
 
     Returns:
         RecommendationReport with sorted, deduplicated recommendation items.
     """
+    resolved_source = data_source if data_source in {
+        "real_user_telemetry",
+        "synthetic_demo_telemetry",
+        "mixed",
+        "unknown",
+    } else "unknown"
+    item_disclaimer = build_recommendation_disclaimer(resolved_source)
+
     if user_telemetry_df.empty:
         return RecommendationReport(
             user_id="unknown",
             evaluation_date=evaluation_date,
             insufficient_data=True,
-            audit_summary={"reason": "Empty telemetry DataFrame provided."},
+            data_source=resolved_source,
+            audit_summary={"reason": "Empty telemetry DataFrame provided.", "data_source": resolved_source},
         )
 
     # Ensure date column is string formatted
@@ -196,6 +232,7 @@ def generate_recommendations(
     completeness = min(1.0, n_obs / monitoring_window_days)
 
     audit: dict[str, Any] = {
+        "data_source": resolved_source,
         "monitoring_window": [start_dt_str, evaluation_date],
         "observations_count": n_obs,
         "completeness_ratio": round(completeness, 4),
@@ -232,6 +269,7 @@ def generate_recommendations(
                 data_completeness=completeness,
             ),
             limitations=f"Telemetry coverage ({n_obs}/{monitoring_window_days} days) is below confidence threshold.",
+            disclaimer=item_disclaimer,
         )
         return RecommendationReport(
             user_id=user_id,
@@ -239,6 +277,7 @@ def generate_recommendations(
             recommendations=[rec_data],
             audit_summary=audit,
             insufficient_data=True,
+            data_source=resolved_source,
         )
 
     # Compute summary statistics over the monitoring window
@@ -506,6 +545,8 @@ def generate_recommendations(
         category_best.values(),
         key=lambda x: (-x.priority_score, x.recommendation_id),
     )
+    for rec in deduped_sorted:
+        rec.disclaimer = item_disclaimer
 
     audit["candidates_generated"] = len(candidates)
     audit["final_deduplicated_count"] = len(deduped_sorted)
@@ -516,4 +557,5 @@ def generate_recommendations(
         recommendations=deduped_sorted,
         audit_summary=audit,
         insufficient_data=False,
+        data_source=resolved_source,
     )

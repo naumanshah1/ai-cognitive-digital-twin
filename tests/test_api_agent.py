@@ -9,6 +9,7 @@ from app.agent.agent import CognitiveTwinAgent
 from app.agent.models import AgentResponse, ExecutionStatus, VerificationFindings
 from app.agent.providers import MockLLMProvider
 from app.api.dependencies import rate_limiter
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import create_app_engine, set_engine, reset_engine
 from app.main import app
@@ -18,7 +19,11 @@ client = TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture(autouse=True)
-def setup_isolated_db_and_mock_agent():
+def setup_isolated_db_and_mock_agent(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+
     engine = create_app_engine("sqlite:///:memory:")
     set_engine(engine)
     Base.metadata.create_all(engine)
@@ -33,6 +38,7 @@ def setup_isolated_db_and_mock_agent():
 
     agent_service._agent = None
     reset_engine()
+    get_settings.cache_clear()
 
 
 def test_valid_agent_request_returns_structured_response():
@@ -81,8 +87,11 @@ def test_agent_request_with_invalid_simulation_params():
     )
     assert response.status_code == 200
     data = response.json()
-    # The agent catches validation error in policy / executor and reports safe error
-    assert data["verification"]["is_verified"] is True
+    # Invalid simulation triggers ToolExecutionStatus.ERROR -> truthful unverified partial status
+    assert data["status"] == "PARTIAL"
+    assert data["simulation_result"] is None
+    assert data["verification"]["is_verified"] is False
+    assert data["verification"]["verification_status"] == "unverified"
 
 
 def test_agent_request_handles_provider_failure_gracefully():

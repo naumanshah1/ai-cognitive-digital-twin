@@ -3,10 +3,10 @@ import { useDemo } from '../../context/DemoContext';
 import { Sparkles } from 'lucide-react';
 
 export const DemoEnvironmentBanner: React.FC = () => {
-  const { isDemoMode, activePersonaId, activePersona, personas, setActivePersonaId, toggleDemoMode } =
+  const { isExplicitDemo, activePersonaId, activePersona, personas, setActivePersonaId, setDemoMode } =
     useDemo();
 
-  if (!isDemoMode) {
+  if (!isExplicitDemo) {
     return (
       <div className="bg-slate-900 border-b border-slate-800 px-4 py-2 flex items-center justify-between text-xs">
         <div className="flex items-center space-x-2 text-slate-400">
@@ -14,7 +14,7 @@ export const DemoEnvironmentBanner: React.FC = () => {
           <span>Live Account Telemetry Mode</span>
         </div>
         <button
-          onClick={toggleDemoMode}
+          onClick={() => setDemoMode(true)}
           className="text-xs text-indigo-400 hover:text-indigo-300 font-medium underline"
         >
           Switch to Synthetic Demo Environment
@@ -60,7 +60,7 @@ export const DemoEnvironmentBanner: React.FC = () => {
             </span>
 
             <button
-              onClick={toggleDemoMode}
+              onClick={() => setDemoMode(false)}
               title="Toggle to Live Account Mode"
               className="text-[11px] text-slate-400 hover:text-white px-2 py-0.5 rounded hover:bg-slate-800 transition"
             >

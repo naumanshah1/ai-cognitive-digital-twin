@@ -14,11 +14,14 @@ export interface DevPersona {
   userId: string;
 }
 
-export const DEV_PERSONAS: DevPersona[] = [
-  { label: 'Synthetic User 00', token: 'dev-synthetic-00', role: 'user', userId: 'synthetic_user_00' },
-  { label: 'Synthetic User 01', token: 'dev-synthetic-01', role: 'user', userId: 'synthetic_user_01' },
-  { label: 'Admin Researcher', token: 'dev-admin-token', role: 'admin', userId: 'admin_lead' },
-];
+export const DEV_PERSONAS: DevPersona[] =
+  import.meta.env.DEV || import.meta.env.MODE === 'test'
+    ? [
+        { label: 'Synthetic User 00', token: 'dev-synthetic-00', role: 'user', userId: 'synthetic_user_00' },
+        { label: 'Synthetic User 01', token: 'dev-synthetic-01', role: 'user', userId: 'synthetic_user_01' },
+        { label: 'Admin Researcher', token: 'dev-admin-token', role: 'admin', userId: 'admin_lead' },
+      ]
+    : [];
 
 /**
  * Returns stored JWT session token, or null if unauthenticated.

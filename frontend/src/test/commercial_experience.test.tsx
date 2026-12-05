@@ -25,11 +25,11 @@ describe('Commercial Product Experience & Role Separation Tests', () => {
     );
 
     expect(screen.getAllByText('Cognitive Twin').length).toBeGreaterThan(0);
-    expect(screen.getByText(/understand your patterns/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /explore cognitive twin/i })).toBeInTheDocument();
+    expect(screen.getByText(/understand your habits\. improve your days\./i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /create your journal/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /sign in/i }).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /get started/i })).toBeInTheDocument();
-    expect(screen.getByText(/responsible ai & research integrity statement/i)).toBeInTheDocument();
+    expect(screen.getByText(/built for thoughtful self-reflection/i)).toBeInTheDocument();
   });
 
   it('renders SignInPage with credentials fields and test accounts', () => {
@@ -65,7 +65,7 @@ describe('Commercial Product Experience & Role Separation Tests', () => {
     expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
   });
 
-  it('UserSidebar contains only user modules, Account & Settings, and NO system infrastructure status', () => {
+  it('UserSidebar contains only the 9 consumer daily & self-reflection modules and NO admin/technical tools', () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={['/app']}>
@@ -74,21 +74,24 @@ describe('Commercial Product Experience & Role Separation Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('My Overview')).toBeInTheDocument();
+    expect(screen.getByText('My Day')).toBeInTheDocument();
+    expect(screen.getByText('Daily Check-in')).toBeInTheDocument();
+    expect(screen.getByText('My Progress')).toBeInTheDocument();
     expect(screen.getByText('Behavioural Insights')).toBeInTheDocument();
-    expect(screen.getByText('Drift Detection')).toBeInTheDocument();
-    expect(screen.getByText('Recommendations')).toBeInTheDocument();
-    expect(screen.getByText('What-if Simulation')).toBeInTheDocument();
-    expect(screen.getByText('AI Agent Workspace')).toBeInTheDocument();
-    expect(screen.getByText('Execution History')).toBeInTheDocument();
-    expect(screen.getByText('Account & Settings')).toBeInTheDocument();
+    expect(screen.getByText('What If?')).toBeInTheDocument();
+    expect(screen.getByText('Ask Your Twin')).toBeInTheDocument();
+    expect(screen.getByText('Suggestions')).toBeInTheDocument();
+    expect(screen.getByText('My History')).toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument();
 
-    // Verify infrastructure diagnostics are NOT visible to regular users
+    // Infrastructure diagnostics and admin ML workspaces are excluded from regular user navigation
+    expect(screen.queryByText(/drift detection/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ai agent workspace/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/system status/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/readiness & database diagnostics/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/system health/i)).not.toBeInTheDocument();
   });
 
-  it('AdminSidebar displays all operational management and diagnostic modules', () => {
+  it('AdminSidebar displays all operational management and technical ML modules', () => {
     render(
       <AuthProvider>
         <MemoryRouter initialEntries={['/admin']}>
@@ -97,17 +100,22 @@ describe('Commercial Product Experience & Role Separation Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('Admin Overview')).toBeInTheDocument();
+    expect(screen.getByText('System Overview')).toBeInTheDocument();
     expect(screen.getByText('System Health')).toBeInTheDocument();
     expect(screen.getByText('User Management')).toBeInTheDocument();
-    expect(screen.getByText('Audit History')).toBeInTheDocument();
-    expect(screen.getByText('Analytics & Performance')).toBeInTheDocument();
-    expect(screen.getByText('Security & Access')).toBeInTheDocument();
+    expect(screen.getByText('Security & Governance')).toBeInTheDocument();
     expect(screen.getByText('Configuration')).toBeInTheDocument();
-    expect(screen.getByText('Return to User Workspace')).toBeInTheDocument();
+    expect(screen.getByText('Model & ML Performance')).toBeInTheDocument();
+    expect(screen.getByText('Behavioural Insights')).toBeInTheDocument();
+    expect(screen.getByText('Drift Detection')).toBeInTheDocument();
+    expect(screen.getByText('Recommendations Engine')).toBeInTheDocument();
+    expect(screen.getByText('What-if Simulation')).toBeInTheDocument();
+    expect(screen.getByText('AI Agent Workspace')).toBeInTheDocument();
+    expect(screen.getByText('Execution History')).toBeInTheDocument();
+    expect(screen.getByText('Personal Workspace')).toBeInTheDocument();
   });
 
-  it('renders UserSettingsPage with profile and password update forms', () => {
+  it('renders UserSettingsPage with profile, sample-data controls, and password update forms', () => {
     render(
       <AuthProvider>
         <MemoryRouter>
@@ -116,10 +124,11 @@ describe('Commercial Product Experience & Role Separation Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('Account & Privacy Settings')).toBeInTheDocument();
-    expect(screen.getByText('Personal Profile')).toBeInTheDocument();
+    expect(screen.getByText('Settings')).toBeInTheDocument();
+    expect(screen.getByText('Your Journal & Sample Data')).toBeInTheDocument();
+    expect(screen.getByText('Account Profile')).toBeInTheDocument();
     expect(screen.getByText('Security & Password')).toBeInTheDocument();
-    expect(screen.getByText('Responsible AI & Data Privacy Boundaries')).toBeInTheDocument();
+    expect(screen.getByText(/Real Telemetry & Synthetic Model Training Boundary/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /update password/i })).toBeInTheDocument();
   });
 

@@ -36,9 +36,46 @@ class HistoryListResponse(BaseModel):
 
 
 class HistoryDetailResponse(HistoryItem):
-    """Detailed execution history entry including tool execution trace."""
+    """Detailed execution history entry including complete persisted snapshot & tool trace."""
 
+    snapshot_complete: bool = Field(
+        False,
+        description="True when full execution snapshot fields were persisted alongside summary columns",
+    )
+    provider_mode: Optional[str] = Field(
+        None, description="Exact provider and fallback mode string recorded during execution"
+    )
+    fallback_used: Optional[bool] = Field(
+        None, description="True if provider/synthesis deterministic fallback ran; null for legacy records"
+    )
     tools_called: List[Dict[str, Any]] = Field(
         default_factory=list, description="Telemetry of tools executed"
     )
+    findings: Optional[List[Any]] = Field(
+        None, description="Structured findings list persisted from execution; null for legacy records"
+    )
+    recommendations: Optional[List[Dict[str, Any]]] = Field(
+        None, description="Structured recommendations and supporting evidence; null for legacy records"
+    )
+    simulation_result: Optional[Dict[str, Any]] = Field(
+        None, description="Counterfactual what-if simulation snapshot if performed"
+    )
+    verification: Optional[Dict[str, Any]] = Field(
+        None, description="Persisted verification diagnostics and status; null for legacy records"
+    )
+    data_source: Optional[str] = Field(
+        None, description="Recorded input observation provenance when captured in audit telemetry"
+    )
+    training_data_source: Optional[str] = Field(
+        None, description="Recorded model training provenance when captured in audit telemetry"
+    )
+    personalization_scope: Optional[str] = Field(
+        None, description="Recorded personalization scope when captured in audit telemetry"
+    )
+    disclaimer: Optional[str] = Field(
+        None, description="Recorded non-clinical disclaimer & caveats; null for legacy records"
+    )
     error_message: Optional[str] = Field(None, description="Safe error message if failed")
+    error: Optional[Dict[str, Any]] = Field(
+        None, description="Structured error category and diagnostic message if failed"
+    )

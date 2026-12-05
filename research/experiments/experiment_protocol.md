@@ -55,3 +55,12 @@ Before accepting any dataset export:
 2. The data quality report must report `is_valid: true` and 0 critical errors.
 3. The data split report must report `date_overlap_detected: false`.
 4. Output feature matrices must contain 0 remaining `NaN` values and exactly match the expected schema column order.
+
+---
+
+## 6. Offline Artifacts vs. Live Runtime Provenance
+
+1. **Offline Artifacts (`artifacts/`):** Milestone 4 exports `.joblib` regressors fitted on `data/processed/train_*`; Milestone 5 exports `artifacts/lstm_forecaster_l7.pt` (`lookback=7`) and `artifacts/lstm_forecaster_l14.pt` (`lookback=14`).
+2. **Live Runtime Models (`ToolExecutionContext`):** Live simulation and agent forecasting endpoints do **not** load saved `.joblib` or `.pt` artifacts from `artifacts/`. Instead, `app.agent.tools.ToolExecutionContext` generates the `50 × 90` synthetic baseline cohort (`seed=42`) in memory and fits a fresh `LinearRegression` and a `ProductivityLSTM` (`lookback=7`, `hidden_dim=32`, `epochs=5`) on the synthetic training split.
+3. **Training vs. Inference Boundary:** Predictive models remain trained strictly on synthetic cohort data (`training_data_source = "synthetic_cohort"`), never on individual users' real telemetry. Persisted user records (`real_user_telemetry`) serve exclusively as authenticated inference inputs, drift comparisons, recommendation evidence, and simulation baselines.
+4. **PyTorch Determinism Policy & Compatibility:** `build_seeded_lstm` and `train_lstm_forecaster` use `deterministic_torch_context(seed)` to isolate RNG seeding (preserving caller global `random`, `numpy`, and `torch` state), seed `DataLoader(..., shuffle=True, num_workers=0)` with an explicit `torch.Generator`, and enable `torch.use_deterministic_algorithms(True)` on CPU (`warn_only=True` if CUDA is active without `CUBLAS_WORKSPACE_CONFIG`). Exact bitwise repeatability holds within identical CPU hardware/PyTorch versions; minor floating-point divergence remains possible across distinct CPU SIMD backends or GPU vs. CPU execution.

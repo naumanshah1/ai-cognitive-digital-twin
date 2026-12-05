@@ -5,6 +5,16 @@ import pytest
 from app.agent.agent import CognitiveTwinAgent
 from app.agent.models import AgentRequest, ExecutionStatus
 from app.agent.providers.factory import MockLLMProvider
+from app.core.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def demo_mode_enabled_for_agent_integration(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_agent_behavioral_summary_flow():

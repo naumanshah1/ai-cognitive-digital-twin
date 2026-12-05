@@ -1,7 +1,7 @@
 {
   "milestone": "Milestone 5 \u2014 Temporal Modelling & LSTM Evaluation",
-  "timestamp_utc": "2026-10-21T06:24:14.261481+00:00",
-  "python_version": "3.14.3 (tags/v3.14.3:323c59a, Feb  3 2026, 16:04:56) [MSC v.1944 64 bit (AMD64)]",
+  "timestamp_utc": "2026-12-04T04:11:34.152217+00:00",
+  "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
   "seed": 42,
   "task_definition": {
     "forecast_origin": "End of day t",
@@ -125,15 +125,15 @@
     "lstm_l7": {
       "name": "LSTM (Lookback=7d)",
       "val_metrics": {
-        "mae": 8.5159,
-        "rmse": 10.5843,
-        "r2": 0.0989,
+        "mae": 8.4899,
+        "rmse": 10.5728,
+        "r2": 0.1009,
         "sample_count": 650
       },
       "test_metrics": {
-        "mae": 8.0748,
-        "rmse": 10.1749,
-        "r2": 0.1169,
+        "mae": 8.1283,
+        "rmse": 10.1981,
+        "r2": 0.1128,
         "sample_count": 700
       },
       "hyperparameters": {
@@ -142,21 +142,21 @@
         "num_layers": 1,
         "dropout": 0.1,
         "lookback": 7,
-        "best_epoch": 3
+        "best_epoch": 4
       }
     },
     "lstm_l14": {
       "name": "LSTM (Lookback=14d)",
       "val_metrics": {
-        "mae": 8.3691,
-        "rmse": 10.4764,
-        "r2": 0.1172,
+        "mae": 8.439,
+        "rmse": 10.5225,
+        "r2": 0.1094,
         "sample_count": 650
       },
       "test_metrics": {
-        "mae": 8.0552,
-        "rmse": 10.1226,
-        "r2": 0.1259,
+        "mae": 8.0436,
+        "rmse": 10.117,
+        "r2": 0.1269,
         "sample_count": 700
       },
       "hyperparameters": {
@@ -165,7 +165,7 @@
         "num_layers": 1,
         "dropout": 0.1,
         "lookback": 14,
-        "best_epoch": 4
+        "best_epoch": 2
       }
     }
   },
@@ -179,15 +179,15 @@
     "criterion": "Validation RMSE minimization",
     "selected_model": "LSTM (Lookback=14d)",
     "val_metrics": {
-      "mae": 8.3691,
-      "rmse": 10.4764,
-      "r2": 0.1172,
+      "mae": 8.439,
+      "rmse": 10.5225,
+      "r2": 0.1094,
       "sample_count": 650
     },
     "test_metrics": {
-      "mae": 8.0552,
-      "rmse": 10.1226,
-      "r2": 0.1259,
+      "mae": 8.0436,
+      "rmse": 10.117,
+      "r2": 0.1269,
       "sample_count": 700
     },
     "lstm_beats_baselines": true

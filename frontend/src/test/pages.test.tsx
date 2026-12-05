@@ -141,7 +141,7 @@ describe('Page Integration and UI Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('AI Agent Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('AI Agent Workspace')).toBeInTheDocument();
 
     const submitBtn = screen.getByRole('button', { name: /execute agent turn/i });
     fireEvent.click(submitBtn);
@@ -155,28 +155,76 @@ describe('Page Integration and UI Tests', () => {
   });
 
   it('renders SimulationPage with parameter controls and baseline/simulated comparison', async () => {
-    vi.spyOn(apiClient, 'runAgent').mockResolvedValue({
-      request_id: 'REQ-SIM-1',
+    vi.spyOn(apiClient, 'getSimulationBaseline').mockResolvedValue({
       user_id: 'synthetic_user_00',
-      status: 'COMPLETED',
-      execution_mode: 'deterministic',
-      provider: 'mock',
-      model: 'champion',
-      execution_latency: 0.35,
-      summary: 'Projected productivity score increased under scenario.',
-      findings: [],
-      recommendations: [],
-      simulation_result: {
-        task_type: 'retrospective',
-        baseline_productivity: 68.2,
-        simulated_productivity: 74.8,
-        delta: 6.6,
-        features_modified: { focus_duration_hours: 6.5 },
-        out_of_distribution_warnings: [],
+      has_data: true,
+      data_source: 'real_user_telemetry',
+      training_data_source: 'synthetic_cohort',
+      personalization_scope: 'user_observations_and_global_model',
+      origin_date: '2026-05-10',
+      total_available_records: 10,
+      baseline_inputs: {
+        record_date: '2026-05-10',
+        focus_duration_hours: 4.5,
+        work_session_duration_hours: 7.0,
+        sleep_hours: 7.5,
+        screen_time_hours: 7.0,
+        interruption_count: 2,
+        tasks_planned: 6,
+        tasks_completed: 5,
+        inactivity_duration_hours: 1.0,
+        observed_productivity_score: 76.0,
+        work_session_utilization: 0.6429,
+        task_completion_rate: 0.8333,
+        inactivity_ratio: 0.1429,
       },
-      verification: { is_verified: true, unsupported_claims: [], disclosed_limitations: [] },
-      execution_trace_summary: [],
-      disclaimer: 'Non-causal simulation disclaimer',
+      retrospective_baseline_prediction: 68.2,
+      forecasting_baseline_prediction: 69.0,
+      forecasting_eligible: true,
+      forecasting_reason: null,
+      parameter_mode_default: 'absolute',
+      feature_bounds: {},
+      limitations: 'Baseline anchored to real telemetry.',
+    });
+
+    const simSpy = vi.spyOn(apiClient, 'runSimulation').mockResolvedValue({
+      user_id: 'synthetic_user_00',
+      has_data: true,
+      insufficient_data: false,
+      data_source: 'real_user_telemetry',
+      training_data_source: 'synthetic_cohort',
+      personalization_scope: 'user_observations_and_global_model',
+      task_type: 'retrospective_estimation',
+      parameter_mode: 'absolute',
+      origin_date: '2026-05-10',
+      baseline_prediction: 68.2,
+      simulated_prediction: 74.8,
+      prediction_delta: 6.6,
+      features_modified: ['focus_duration_hours'],
+      recalculated_features: ['work_session_utilization'],
+      applied_changes: [
+        {
+          feature: 'focus_duration_hours',
+          baseline_value: 4.5,
+          simulated_value: 6.0,
+          delta: 1.5,
+          recalculated: false,
+        },
+        {
+          feature: 'work_session_utilization',
+          baseline_value: 0.6429,
+          simulated_value: 0.8571,
+          delta: 0.2142,
+          recalculated: true,
+        },
+      ],
+      baseline_input: { focus_duration_hours: 4.5 },
+      simulated_input: { focus_duration_hours: 6.0 },
+      is_out_of_distribution: false,
+      warnings: [],
+      persisted: false,
+      non_causal_disclaimer: 'Non-causal statistical disclaimer for counterfactual calculation.',
+      limitations: 'Hypothetical only.',
     });
 
     render(
@@ -189,32 +237,97 @@ describe('Page Integration and UI Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('What-if Simulation Engine')).toBeInTheDocument();
+    expect(await screen.findByText('What-if Simulation Engine')).toBeInTheDocument();
 
-    const runBtn = screen.getByRole('button', { name: /run model simulation/i });
+    const runBtn = await screen.findByRole('button', { name: /run model simulation/i });
     fireEvent.click(runBtn);
 
     await waitFor(() => {
+      expect(simSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText(/estimated productivity impact/i)).toBeInTheDocument();
       expect(screen.getByText(/non-causal statistical disclaimer/i)).toBeInTheDocument();
     });
   });
 
   it('renders DriftDetectionPage and executes covariate shift test', async () => {
-    vi.spyOn(apiClient, 'runAgent').mockResolvedValue({
-      request_id: 'REQ-DRIFT-1',
+    const driftSpy = vi.spyOn(apiClient, 'getTelemetryDrift').mockResolvedValue({
       user_id: 'synthetic_user_00',
-      status: 'COMPLETED',
-      execution_mode: 'deterministic',
-      provider: 'mock',
-      model: 'champion',
-      execution_latency: 0.45,
-      summary: 'Statistical KS tests indicate no significant distribution drift.',
-      findings: ['feature_focus_duration: p=0.42, no drift'],
-      recommendations: [],
-      verification: { is_verified: true, unsupported_claims: [], disclosed_limitations: [] },
-      execution_trace_summary: [],
-      disclaimer: 'Non-clinical drift test',
+      has_data: true,
+      data_source: 'real_user_telemetry',
+      evaluation_date: '2026-05-21',
+      available_date_range: { start: '2026-05-01', end: '2026-05-21' },
+      total_available_records: 21,
+      reference_window_days: 14,
+      comparison_window_days: 7,
+      reference_window: { start: '2026-05-01', end: '2026-05-14' },
+      comparison_window: { start: '2026-05-15', end: '2026-05-21' },
+      reference_sample_count: 14,
+      comparison_sample_count: 7,
+      overall_status: 'no_drift',
+      evaluated_features_count: 1,
+      drifted_features_count: 0,
+      strong_drift_features: [],
+      tentative_drift_features: [],
+      insufficient_data_features: [],
+      methodology: {
+        hypothesis_test: 'Two-sided Mann-Whitney U (non-parametric rank-sum test)',
+        multiple_testing_correction: 'Benjamini-Hochberg FDR step-up procedure',
+        effect_size_metric: "Cohen's d (standardized mean difference)",
+        divergence_metrics: ['Population Stability Index (PSI)', 'Wasserstein-1 Distance'],
+        significance_alpha: 0.05,
+        moderate_effect_threshold: 0.5,
+        strong_effect_threshold: 0.8,
+        psi_moderate_threshold: 0.1,
+        psi_strong_threshold: 0.25,
+        min_reference_samples: 7,
+        min_comparison_samples: 4,
+      },
+      feature_results: [
+        {
+          feature: 'focus_duration_hours',
+          label: 'Focus Duration',
+          unit: 'hours/day',
+          status: 'no_drift',
+          direction: 'stable',
+          reference_summary: { count: 14, mean: 4.8, std: 0.3, median: 4.8 },
+          comparison_summary: { count: 7, mean: 4.75, std: 0.35, median: 4.7 },
+          mean_difference: -0.05,
+          median_difference: -0.1,
+          change_pct: -1.0,
+          cohens_d: -0.15,
+          wasserstein_distance: 0.12,
+          psi: 0.04,
+          p_value_raw: 0.62,
+          p_value_adjusted: 0.62,
+          is_statistically_significant: false,
+          is_practically_meaningful: false,
+          rationale: 'No drift detected: distribution metrics are stable.',
+        },
+      ],
+      longitudinal_windows: [
+        {
+          window_start: '2026-05-01',
+          window_end: '2026-05-14',
+          label: '05-01..05-14',
+          sample_count: 14,
+          avg_focus_hours: 4.8,
+          avg_productivity_score: 78.0,
+          productivity_std: 3.1,
+          mean_completion_rate: 0.84,
+        },
+        {
+          window_start: '2026-05-15',
+          window_end: '2026-05-21',
+          label: '05-15..05-21',
+          sample_count: 7,
+          avg_focus_hours: 4.75,
+          avg_productivity_score: 77.5,
+          productivity_std: 2.9,
+          mean_completion_rate: 0.83,
+        },
+      ],
+      summary_narrative: 'No behavioural drift detected across 1 monitored feature.',
+      limitations: 'Observational non-clinical drift assessment.',
     });
 
     render(
@@ -227,13 +340,14 @@ describe('Page Integration and UI Tests', () => {
       </AuthProvider>
     );
 
-    expect(screen.getByText('Behavioural Drift Detection')).toBeInTheDocument();
+    expect(await screen.findByText('Behavioural Drift Detection')).toBeInTheDocument();
+    expect(await screen.findByText(/feature-level statistical shift diagnostics/i)).toBeInTheDocument();
 
     const testBtn = screen.getByRole('button', { name: /re-evaluate drift hypothesis/i });
     fireEvent.click(testBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/feature-level statistical shift diagnostics/i)).toBeInTheDocument();
+      expect(driftSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText(/statistical methodology & scientific transparency/i)).toBeInTheDocument();
     });
   });

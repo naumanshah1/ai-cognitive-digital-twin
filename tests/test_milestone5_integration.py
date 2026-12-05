@@ -63,3 +63,41 @@ def test_milestone5_end_to_end_pipeline_execution(tmp_path):
     assert sel_metrics is not None
     assert sel_metrics["sample_count"] > 0
     assert sel_metrics["rmse"] > 0.0
+
+
+def test_milestone5_repeated_runs_are_deterministic(tmp_path):
+    """Verify two isolated Milestone 5 executions with identical seed produce identical metrics."""
+    import torch
+
+    run1_dir = tmp_path / "m5_run1"
+    run2_dir = tmp_path / "m5_run2"
+
+    m1 = run_milestone5_experiments(
+        n_users=3,
+        n_days=20,
+        seed=42,
+        lookback=5,
+        compare_lookback=10,
+        hidden_dim=16,
+        epochs=5,
+        lr=0.01,
+        output_root=run1_dir,
+    )
+
+    _ = torch.randn(32)
+
+    m2 = run_milestone5_experiments(
+        n_users=3,
+        n_days=20,
+        seed=42,
+        lookback=5,
+        compare_lookback=10,
+        hidden_dim=16,
+        epochs=5,
+        lr=0.01,
+        output_root=run2_dir,
+    )
+
+    for key in ("training_mean", "persistence", "lagged_ridge", "lstm_l5", "lstm_l10"):
+        assert m1["candidate_evaluations"][key] == m2["candidate_evaluations"][key]
+    assert m1["model_selection"] == m2["model_selection"]

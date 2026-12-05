@@ -67,4 +67,24 @@ To support future drift detection and change-point analysis in Milestone 4, the 
 1. **Synthetic Nature:** This dataset is completely simulated. The relationships between sleep, focus, interruptions, and productivity are assumed mathematical heuristics rather than empirical psychological discoveries.
 2. **Evaluation Claims:** High model performance or low MSE/MAE on this dataset reflects algorithmic recovery of the heuristic formula, **not** genuine predictive accuracy regarding human psychology or workplace productivity.
 3. **Privacy and Safety:** No actual human data, device monitoring logs, or personal identifiers are contained in this dataset. All identifiers (`synthetic_0001`, etc.) are pseudonymous programmatic artifacts.
-4. **Transition to Empirical Data:** Real-world validation and public benchmark datasets (e.g., StudentLife, ExtraSensory) will be introduced in subsequent research milestones and reported strictly separately from synthetic experiments.
+4. **Transition to Empirical Data:** Real-world validation and public benchmark datasets (e.g., StudentLife, ExtraSensory) remain future external research phases and are not bundled in this repository (`data/raw/` is empty).
+
+---
+
+## 6. Dataset Taxonomy & Runtime vs. Offline Provenance Boundary
+
+The repository cleanly separates **five** distinct data categories across offline training, UI preview, and live application workflows:
+
+1. **Synthetic Offline Training Cohort (`data/synthetic/behavioral_records.csv`):** 4,500 simulated user-day observations (`50` users × `90` days, `seed=42`, `scenario="baseline"`).
+2. **Processed Chronological Partitions (`data/processed/`):** Non-overlapping chronological splits (`3,150` train / `650` val / `700` test rows) exported as leakage-audited `features`, `target`, and `metadata` CSVs, with imputers, IQR bounds, and `StandardScaler` fitted strictly on the training split.
+3. **Scenario-Perturbed Synthetic Validation Cohorts:** Programmatically generated shift cohorts (`stress_spike`, `focus_drop`, and `generate_recovery_scenario_data`) used in Milestones 6–7 to evaluate drift sensitivity and recommendation triggers.
+4. **Frontend-Only Synthetic Demo Personas (`frontend/src/services/demoData.ts`):** Client-side deterministic Mulberry32 90-day scenario trajectories strictly gated behind explicit user opt-in (`isExplicitDemo === true` via the Demo Environment banner).
+5. **Real, Persisted, User-Specific Telemetry (`behavioral_telemetry` table):** Daily observations submitted by authenticated users via `/api/v1/telemetry` endpoints, partitioned strictly by `user_id` and returned to authenticated dashboards (`real_user_telemetry`).
+
+### Runtime vs. Offline Model Execution Architecture
+
+- **Offline Research Artifacts (`artifacts/`):** Saved regression estimators (`*.joblib`, trained on `data/processed/train_*`) and PyTorch temporal models (`artifacts/lstm_forecaster_l7.pt` with `lookback=7` and champion `artifacts/lstm_forecaster_l14.pt` with `lookback=14`).
+- **Live Runtime Estimator Initialization (`ToolExecutionContext`):** At runtime, `app.agent.tools.ToolExecutionContext` does **not** load saved `.joblib` or `.pt` artifacts from `artifacts/`. Instead, it generates the `50 × 90` synthetic baseline cohort (`seed=42`) in memory, applies the chronological 70/15/15 split, and fits a fresh `LinearRegression` and a `ProductivityLSTM` (`lookback=7`, `hidden_dim=32`, `epochs=5`, early-stopping `patience=3`) on the synthetic training split.
+- **Strict Provenance Separation:** Predictive models are **never** trained or retrained on individual users' real telemetry. Real user telemetry supplies inference inputs and user-specific analytical context (overview KPIs, insights, drift tests, rule-based recommendations, and simulation baselines), so live responses report:
+  - `training_data_source = "synthetic_cohort"`
+  - `data_source = "real_user_telemetry"` (when evaluated on persisted user observations).

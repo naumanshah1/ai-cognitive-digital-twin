@@ -166,7 +166,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobile }) => {
                   value={tokenInput}
                   onChange={(e) => setTokenInput(e.target.value)}
                   className="mt-1 block w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
-                  placeholder="e.g. dev-synthetic-00 or Bearer-xyz"
+                  placeholder={
+                    import.meta.env.DEV || import.meta.env.MODE === 'test'
+                      ? 'e.g. dev-synthetic-00 or Bearer-xyz'
+                      : 'Enter JWT Bearer token'
+                  }
                 />
               </div>
               <div className="flex justify-end space-x-2">

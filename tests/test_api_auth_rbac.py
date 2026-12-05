@@ -7,7 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.agent.agent import CognitiveTwinAgent
 from app.agent.providers import MockLLMProvider
-from app.api.dependencies import rate_limiter
+from app.api.dependencies import (
+    login_rate_limiter,
+    password_change_rate_limiter,
+    rate_limiter,
+    register_rate_limiter,
+)
 from app.core.config import get_settings
 from app.core.security import get_password_hash
 from app.db.base import Base
@@ -25,6 +30,9 @@ def setup_isolated_db():
     set_engine(engine)
     Base.metadata.create_all(engine)
     rate_limiter.history.clear()
+    login_rate_limiter.history.clear()
+    register_rate_limiter.history.clear()
+    password_change_rate_limiter.history.clear()
     rate_limiter.limit = get_settings().api_rate_limit_per_minute
 
     # Seed an admin user and a regular user
@@ -313,5 +321,367 @@ def test_admin_role_update_and_self_demotion_protection():
     )
     assert self_demote.status_code == 400
     assert "Cannot demote your own administrator account" in self_demote.json().get("message", "")
+
+
+def _login_admin_headers() -> dict:
+    res = client.post(
+        "/api/v1/auth/login",
+        json={"email_or_username": "admin@cognitivetwin.ai", "password": "AdminPass123!"},
+    )
+    assert res.status_code == 200
+    return {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def test_admin_endpoints_reject_unauthenticated_requests():
+    for method, path in [
+        ("GET", "/api/v1/admin/overview"),
+        ("GET", "/api/v1/admin/users"),
+        ("GET", "/api/v1/admin/audit"),
+        ("GET", "/api/v1/admin/system"),
+        ("GET", "/api/v1/admin/analytics"),
+        ("GET", "/api/v1/admin/security"),
+        ("GET", "/api/v1/admin/configuration"),
+        ("POST", "/api/v1/admin/users/user_reg_01/role"),
+    ]:
+        res = client.request(method, path, json={"role": "admin"} if method == "POST" else None)
+        assert res.status_code == 401, f"Expected 401 on {method} {path}, got {res.status_code}"
+
+
+def test_admin_overview_and_analytics_empty_db_report_truthful_nulls():
+    from app.agent.tools import ToolExecutionContext
+
+    original_instance = ToolExecutionContext._instance
+    ToolExecutionContext._instance = None
+    try:
+        headers = _login_admin_headers()
+
+        overview = client.get("/api/v1/admin/overview", headers=headers).json()
+        assert overview["total_users"] == 2
+        assert overview["active_users"] == 2
+        assert overview["inactive_users"] == 0
+        assert overview["total_executions"] == 0
+        assert overview["success_rate_percent"] is None
+        assert overview["ml_models_status"] == "ready"
+        assert overview["ml_models_initialized"] is False
+
+        analytics = client.get("/api/v1/admin/analytics", headers=headers).json()
+        assert analytics["total_executions"] == 0
+        assert analytics["success_rate_percent"] is None
+        assert analytics["avg_latency_ms"] is None
+        assert analytics["p50_latency_ms"] is None
+        assert analytics["p95_latency_ms"] is None
+        assert analytics["provider_distribution"] == {}
+        assert analytics["tool_usage"] == {}
+        assert analytics["execution_timeline"] == []
+        assert analytics["benchmark_baseline_productivity"] is None
+        assert analytics["benchmark_baseline_focus_hours"] is None
+        assert analytics["telemetry_records_count"] == 0
+    finally:
+        ToolExecutionContext._instance = original_instance
+
+
+def test_admin_analytics_ms_conversion_tools_telemetry_and_days_filter():
+    from datetime import datetime, timedelta, timezone
+    from app.db.models.history import AgentExecutionRecord
+    from app.db.models.telemetry import BehavioralTelemetryRecord
+    from app.db.session import get_engine
+
+    now = datetime.now(timezone.utc)
+    old = now - timedelta(days=45)
+    engine = get_engine()
+
+    with Session(engine) as session:
+        session.add_all(
+            [
+                AgentExecutionRecord(
+                    id="exec_1",
+                    request_id="req_1",
+                    user_id="user_reg_01",
+                    status="COMPLETED",
+                    user_goal="Analyze drift",
+                    provider="mock",
+                    model="mock-v1",
+                    execution_mode="mock",
+                    execution_latency=0.25,  # 250 ms
+                    tools_called=[{"name": "detect_drift"}, {"name": "simulate_what_if"}],
+                    findings_count=1,
+                    recommendations_count=0,
+                    simulation_performed=True,
+                    verification_passed=True,
+                    created_at=now - timedelta(days=1),
+                ),
+                AgentExecutionRecord(
+                    id="exec_2",
+                    request_id="req_2",
+                    user_id="user_reg_01",
+                    status="FAILED",
+                    user_goal="Check recommendations",
+                    provider="gemini",
+                    model="gemini-2.5-flash",
+                    execution_mode="llm",
+                    execution_latency=0.75,  # 750 ms
+                    tools_called=[{"name": "detect_drift"}],
+                    findings_count=0,
+                    recommendations_count=0,
+                    simulation_performed=False,
+                    verification_passed=False,
+                    created_at=now - timedelta(days=2),
+                ),
+                AgentExecutionRecord(
+                    id="exec_3",
+                    request_id="req_3",
+                    user_id="admin_01",
+                    status="COMPLETED",
+                    user_goal="Historical run",
+                    provider="gemini",
+                    model="gemini-2.5-flash",
+                    execution_mode="llm",
+                    execution_latency=2.0,  # 2000 ms
+                    tools_called=[{"name": "generate_recommendations"}],
+                    findings_count=0,
+                    recommendations_count=2,
+                    simulation_performed=False,
+                    verification_passed=True,
+                    created_at=old,
+                ),
+            ]
+        )
+        session.add_all(
+            [
+                BehavioralTelemetryRecord(
+                    id="tel_recent",
+                    user_id="user_reg_01",
+                    event_id="evt_recent",
+                    observed_at=now - timedelta(days=1),
+                    record_date=(now - timedelta(days=1)).date(),
+                    sleep_hours=7.5,
+                    focus_duration_hours=6.0,
+                    screen_time_hours=8.0,
+                    tasks_planned=5,
+                    tasks_completed=4,
+                    task_difficulty_avg=3.0,
+                    work_session_duration_hours=2.0,
+                    inactivity_duration_hours=0.5,
+                    interruption_count=2,
+                    productivity_score=80.0,
+                ),
+                BehavioralTelemetryRecord(
+                    id="tel_old",
+                    user_id="user_reg_01",
+                    event_id="evt_old",
+                    observed_at=old,
+                    record_date=old.date(),
+                    sleep_hours=6.0,
+                    focus_duration_hours=4.0,
+                    screen_time_hours=10.0,
+                    tasks_planned=5,
+                    tasks_completed=2,
+                    task_difficulty_avg=3.5,
+                    work_session_duration_hours=1.5,
+                    inactivity_duration_hours=1.0,
+                    interruption_count=5,
+                    productivity_score=60.0,
+                ),
+            ]
+        )
+        session.commit()
+
+    headers = _login_admin_headers()
+
+    all_time = client.get("/api/v1/admin/analytics", headers=headers).json()
+    assert all_time["total_executions"] == 3
+    assert all_time["completed_executions"] == 2
+    assert all_time["failed_executions"] == 1
+    assert all_time["success_rate_percent"] == 66.7
+    assert all_time["avg_latency_ms"] == 1000.0
+    assert all_time["p50_latency_ms"] == 750.0
+    assert all_time["p95_latency_ms"] == 2000.0
+    assert all_time["tool_usage"] == {
+        "detect_drift": 2,
+        "generate_recommendations": 1,
+        "simulate_what_if": 1,
+    }
+    assert all_time["provider_distribution"] == {"mock": 1, "gemini": 2}
+    assert all_time["telemetry_records_count"] == 2
+    assert all_time["benchmark_baseline_productivity"] == 70.0
+    assert all_time["benchmark_baseline_focus_hours"] == 5.0
+
+    recent_only = client.get("/api/v1/admin/analytics?days=7", headers=headers).json()
+    assert recent_only["days_filter"] == 7
+    assert recent_only["total_executions"] == 2
+    assert recent_only["avg_latency_ms"] == 500.0
+    assert recent_only["tool_usage"] == {"detect_drift": 2, "simulate_what_if": 1}
+    assert recent_only["telemetry_records_count"] == 1
+    assert recent_only["benchmark_baseline_productivity"] == 80.0
+    assert recent_only["benchmark_baseline_focus_hours"] == 6.0
+
+    bad_dates = client.get(
+        "/api/v1/admin/analytics?start_date=2026-05-10&end_date=2026-05-01",
+        headers=headers,
+    )
+    assert bad_dates.status_code == 422
+
+
+def test_admin_users_and_audit_filtering_pagination_and_counts():
+    from datetime import datetime, timedelta, timezone
+    from app.db.models.history import AgentExecutionRecord
+    from app.db.session import get_engine
+
+    now = datetime.now(timezone.utc)
+    engine = get_engine()
+    with Session(engine) as session:
+        inactive_user = User(
+            id="user_inactive_01",
+            username="inactive_bob",
+            display_name="Bob Inactive",
+            email=None,
+            hashed_password=get_password_hash("BobPass123!"),
+            role="user",
+            is_active=False,
+        )
+        session.add(inactive_user)
+        session.add_all(
+            [
+                AgentExecutionRecord(
+                    id="aud_1",
+                    request_id="req_alpha",
+                    user_id="user_reg_01",
+                    status="PARTIAL",
+                    user_goal="Investigate focus drop",
+                    provider="mock",
+                    model="mock-v1",
+                    execution_mode="mock",
+                    execution_latency=0.5,
+                    verification_passed=False,
+                    created_at=now - timedelta(days=1),
+                ),
+                AgentExecutionRecord(
+                    id="aud_2",
+                    request_id="req_beta",
+                    user_id="admin_01",
+                    status="COMPLETED",
+                    user_goal="Review system drift",
+                    provider="mock",
+                    model="mock-v1",
+                    execution_mode="mock",
+                    execution_latency=0.4,
+                    verification_passed=True,
+                    created_at=now - timedelta(days=10),
+                ),
+            ]
+        )
+        session.commit()
+
+    headers = _login_admin_headers()
+
+    users_all = client.get("/api/v1/admin/users", headers=headers).json()
+    assert users_all["total"] == 3
+    by_id = {item["id"]: item for item in users_all["items"]}
+    assert by_id["user_reg_01"]["execution_count"] == 1
+    assert by_id["admin_01"]["execution_count"] == 1
+    assert by_id["user_inactive_01"]["is_active"] is False
+
+    admins_only = client.get("/api/v1/admin/users?role=admin", headers=headers).json()
+    assert admins_only["total"] == 1
+    assert admins_only["items"][0]["id"] == "admin_01"
+
+    search_jane = client.get("/api/v1/admin/users?search=jane", headers=headers).json()
+    assert search_jane["total"] == 1
+    assert search_jane["items"][0]["username"] == "jane_doe"
+
+    paged_users = client.get("/api/v1/admin/users?limit=1&offset=1", headers=headers).json()
+    assert paged_users["total"] == 3
+    assert len(paged_users["items"]) == 1
+
+    audit_partial = client.get("/api/v1/admin/audit?status=PARTIAL&search=focus", headers=headers).json()
+    assert audit_partial["total"] == 1
+    assert audit_partial["items"][0]["request_id"] == "req_alpha"
+
+    today_str = now.date().isoformat()
+    yesterday_str = (now - timedelta(days=2)).date().isoformat()
+    audit_window = client.get(
+        f"/api/v1/admin/audit?start_date={yesterday_str}&end_date={today_str}",
+        headers=headers,
+    ).json()
+    assert audit_window["total"] == 1
+    assert audit_window["items"][0]["request_id"] == "req_alpha"
+
+
+def test_admin_security_system_and_configuration_truthfulness():
+    from datetime import datetime, timedelta, timezone
+    from app.db.models.revoked_token import RevokedToken
+    from app.db.session import get_engine
+
+    engine = get_engine()
+    with Session(engine) as session:
+        session.add(
+            User(
+                id="user_disabled_02",
+                username="disabled_eve",
+                display_name="Eve Disabled",
+                email="eve@example.com",
+                hashed_password=get_password_hash("EvePass123!"),
+                role="user",
+                is_active=False,
+            )
+        )
+        session.add(
+            RevokedToken(
+                jti="revoked_jti_1",
+                user_id="user_reg_01",
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=2),
+            )
+        )
+        session.commit()
+
+    headers = _login_admin_headers()
+
+    sec = client.get("/api/v1/admin/security", headers=headers).json()
+    assert sec["total_registered_users"] == 3
+    assert sec["active_accounts_count"] == 2
+    assert sec["active_sessions_count"] is None
+    assert sec["session_tracking_mode"] == "stateless_jwt"
+    assert sec["revoked_tokens_count"] == 1
+    statuses_by_actor = {evt["actor"]: evt["status"] for evt in sec["recent_access_events"]}
+    assert statuses_by_actor["eve@example.com"] == "INACTIVE"
+    assert statuses_by_actor["admin@cognitivetwin.ai"] == "ACTIVE"
+
+    sys_diag = client.get("/api/v1/admin/system", headers=headers).json()
+    assert sys_diag["status"] == "healthy"
+    assert sys_diag["database"]["dialect"] == "SQLite"
+    assert sys_diag["database"]["status"] == "ready"
+    assert "cognitive_engine" in sys_diag
+    assert sys_diag["cognitive_engine"]["status"] in {"ready", "standby"}
+    assert isinstance(sys_diag["cognitive_engine"]["gemini_key_configured"], bool)
+
+    cfg = client.get("/api/v1/admin/configuration", headers=headers).json()
+    assert cfg["database"]["dialect"] == "SQLite"
+    assert cfg["database"]["status"] == "connected"
+    assert cfg["database_migrations"]["status"] == "not_stamped"
+    assert cfg["database_migrations"]["current_revision"] is None
+    serialized = str(cfg).lower()
+    assert "secret" not in serialized
+    assert "password" not in serialized
+
+
+def test_admin_analytics_exposes_real_ml_evaluation_metrics():
+    headers = _login_admin_headers()
+    analytics = client.get("/api/v1/admin/analytics", headers=headers)
+    assert analytics.status_code == 200, analytics.text
+    payload = analytics.json()
+    ml_eval = payload.get("ml_evaluation")
+    assert ml_eval is not None and ml_eval["available"] is True
+    assert ml_eval["dataset"]["total_rows"] == 4500
+    assert ml_eval["dataset"]["n_users"] == 50
+    assert ml_eval["dataset"]["n_days"] == 90
+    assert ml_eval["dataset"]["date_overlap_detected"] is False
+    assert ml_eval["regression"]["selected_model"] is not None
+    assert "mae" in ml_eval["regression"]["test_metrics"]
+    assert "rmse" in ml_eval["regression"]["test_metrics"]
+    assert "r2" in ml_eval["regression"]["test_metrics"]
+    assert ml_eval["temporal_lstm"]["selected_model"] is not None
+    assert "rmse" in ml_eval["temporal_lstm"]["test_metrics"]
+    assert ml_eval["clustering"]["user_level"]["primary_selected_k2"]["silhouette_score"] > 0
+    assert ml_eval["drift"]["scenarios_evaluated"]["stress_spike"]["detection_rate_sensitivity"] > 0
 
 

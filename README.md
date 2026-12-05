@@ -96,44 +96,92 @@ An AI/ML research project for behavioural pattern analysis, productivity estimat
 
 ## Requirements
 
-- Python 3.11+
+- Windows 10/11 (or Linux/macOS)
+- Python 3.11+ (verified on Python 3.12)
+- PostgreSQL 19 (or PostgreSQL 15+) for primary application persistence (`cognitive_twin`) and live DB integration verification (`cognitive_twin_test`)
+- Node.js 18+ and npm (for the React + TypeScript frontend)
 - Git
-- VS Code
-- Node.js/npm (for the future React frontend)
 
 ---
 
-## Setup
+## Fresh Windows Setup
 
 Create and activate a virtual environment:
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+Install backend dependencies:
 
 ```powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Create local configuration:
+Create local configuration (never commit `.env`):
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
+Apply PostgreSQL database migrations (`001_initial_schema` through `005_execution_snapshots`):
+
+```powershell
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\alembic.exe current
+```
+
+Install frontend dependencies and verify configuration:
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+```
+
+For full production configuration, PostgreSQL provisioning, backup/restore (`pg_dump` / `pg_restore`), health checks, and single-instance rate-limiter deployment constraints, see [docs/OPERATIONS_AND_PRODUCTION.md](docs/OPERATIONS_AND_PRODUCTION.md). For step-by-step live Windows demo startup and pre-release checks, see [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+
 ---
 
 ## Run Tests
 
-Run the full automated test suite (177 tests):
+Run the full backend suite (SQLite unit/ML/API suites; PostgreSQL suites automatically activate when `TEST_POSTGRES_URL` is configured):
 
 ```powershell
-python -m pytest -v
+.\.venv\Scripts\python.exe -m pytest -q --tb=short
 ```
+
+Run live PostgreSQL migration compatibility and full-stack integration tests against the disposable `cognitive_twin_test` database:
+
+```powershell
+$env:TEST_POSTGRES_URL="postgresql+psycopg://<app_user>:<app_password>@127.0.0.1:5432/cognitive_twin_test"
+$env:ALLOW_TEST_POSTGRES_RESET="1"
+.\.venv\Scripts\python.exe -m pytest tests/test_postgres_migration_compatibility.py tests/test_postgres_live_integration.py -v --tb=short
+```
+
+Run frontend unit/integration tests and production build verification:
+
+```powershell
+cd frontend
+npm test -- --run
+npm run build
+```
+
+---
+
+## Dataset Taxonomy & Runtime Provenance
+
+The platform maintains strict boundaries across **five** data categories:
+
+1. **Synthetic Offline Training Cohort (`data/synthetic/behavioral_records.csv`):** 4,500 simulated user-day observations (`50` users × `90` days, `seed=42`).
+2. **Processed Chronological Splits (`data/processed/`):** Leakage-audited `train` (`3,150`), `val` (`650`), and `test` (`700`) partitions with training-fitted medians, IQR bounds, and `StandardScaler`.
+3. **Scenario-Perturbed Synthetic Validation Cohorts:** Programmatic drift cohorts (`focus_drop`, `stress_spike`, recovery cohort).
+4. **Frontend Demo Personas (`frontend/src/services/demoData.ts`):** Client-side synthetic personas strictly gated behind explicit Demo Mode opt-in (`isExplicitDemo === true`).
+5. **Real Persisted User Telemetry (`behavioral_telemetry`):** Authenticated user-owned observations via `/api/v1/telemetry` endpoints (`real_user_telemetry`).
+
+- **Offline Artifacts vs. Live Runtime (`ToolExecutionContext`):** Saved `.joblib` regressors and `.pt` LSTMs (`lookback=7` and champion `lookback=14`) reside in `artifacts/` for offline research benchmarks. At runtime, `app.agent.tools.ToolExecutionContext` does **not** load `.joblib`/`.pt` files from disk; instead it fits a fresh `LinearRegression` and `ProductivityLSTM` (`lookback=7`, `hidden_dim=32`, `epochs=5`) in memory on the synthetic baseline cohort (`seed=42`). Predictive models are never trained on individual users' real telemetry (`training_data_source = "synthetic_cohort"`, `data_source = "real_user_telemetry"`).
 
 ---
 
@@ -274,9 +322,9 @@ This generates:
 
 ---
 
-## Autonomous Agentic AI System (Milestone 8)
+## Autonomous Agentic AI System (Milestone 8+)
 
-The system features an autonomous agent orchestrated with **LangGraph** and powered by **Google Gemini** (`gemini-2.5-flash`), with transparent deterministic fallback.
+The system features an autonomous agent orchestrated with **LangGraph** and integrated with **Google Gemini** (`gemini-3.5-flash-lite` recommended default; configurable via `LLM_MODEL`), with explicit timeout/retry bounds (`LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`) and transparent deterministic fallback (`llm:deterministic_fallback`).
 
 ### 1. Execute Benchmark Evaluation (14 Controlled Scenarios)
 
@@ -318,66 +366,75 @@ print("Trace Steps:", len(response.execution_trace))
 
 ## Database Migrations & Backend API
 
-### 1. Database Setup & Migrations (PostgreSQL / Alembic)
+### 1. Database Setup & Migrations (PostgreSQL 19 / Alembic)
 
-Ensure your database connection URL is configured in `.env` (e.g. `DATABASE_URL=postgresql+psycopg://postgres:your_password@localhost:5432/cognitive_twin`). Then apply migrations:
+Ensure `DATABASE_URL` is configured in `.env` pointing to PostgreSQL (revisions `001_initial_schema` through `005_execution_snapshots`). SQLite fallback is rejected at startup outside `development`/`test` environments. Then apply migrations:
 
 ```powershell
-alembic upgrade head
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\alembic.exe current
 ```
 
-To rollback:
+To inspect migration history or rollback one revision:
 ```powershell
-alembic downgrade -1
+.\.venv\Scripts\alembic.exe history
+.\.venv\Scripts\alembic.exe downgrade -1
 ```
 
 ### 2. Start the FastAPI Service
 
 ```powershell
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open in your browser:
+Open in your browser (note: `/docs`, `/redoc`, and `/openapi.json` are enabled in `development`/`test` only and disabled automatically in `staging`/`production`):
 - Liveness Probe: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 - Readiness Probe: [http://127.0.0.1:8000/health/ready](http://127.0.0.1:8000/health/ready)
-- Interactive OpenAPI Documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- ReDoc Documentation: [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
+- Interactive OpenAPI Documentation (dev/test): [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- ReDoc Documentation (dev/test): [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
 
 ### 3. API Endpoints Overview
 
 | Method | Endpoint | Description | Auth Required |
 | :--- | :--- | :--- | :---: |
 | `GET` | `/health` | Immediate service liveness and running version | No |
-| `GET` | `/health/ready` | Subsystem readiness (database connectivity and ML pipeline) | No |
-| `POST` | `/api/v1/agent/run` | Executes LangGraph Gemini agentic evaluation | Bearer Token / API Key |
-| `GET` | `/api/v1/users/me` | Current authenticated principal profile and authorized scope | Bearer Token / API Key |
-| `GET` | `/api/v1/users/{user_id}` | Public profile for target user (ownership verified) | Bearer Token / API Key |
-| `GET` | `/api/v1/agent/history` | Paginated execution audit history for caller | Bearer Token / API Key |
-| `GET` | `/api/v1/agent/history/{request_id}` | Detailed execution record by request ID | Bearer Token / API Key |
+| `GET` | `/health/ready` | Subsystem readiness (database ping/dialect and ML runtime state) | No |
+| `POST` | `/api/v1/auth/register` | Create standard user account (`role="user"`) and return signed JWT | No |
+| `POST` | `/api/v1/auth/login` | Authenticate credentials and issue signed HS256 JWT | No |
+| `POST` | `/api/v1/auth/logout` | Revoke active JWT in PostgreSQL `revoked_tokens` table | Bearer JWT / API Key |
+| `POST` | `/api/v1/auth/change-password` | Update password, bump `token_version`, revoke active JWT | Bearer JWT / API Key |
+| `POST` | `/api/v1/telemetry` & `/batch` | Ingest validated user-owned behavioural telemetry | Bearer JWT / API Key |
+| `GET` | `/api/v1/telemetry/insights`, `/drift`, `/recommendations` | Real-user analytics, drift (Mann-Whitney U + BH-FDR), recommendations | Bearer JWT / API Key |
+| `GET` / `POST` | `/api/v1/telemetry/simulation/baseline`, `/simulate` | Persisted baseline retrieval & rate-limited counterfactual simulation | Bearer JWT / API Key |
+| `POST` | `/api/v1/agent/run` | Executes LangGraph agent workflow and persists full execution snapshot | Bearer JWT / API Key |
+| `GET` | `/api/v1/users/me` | Current authenticated principal profile and authorized scope | Bearer JWT / API Key |
+| `GET` | `/api/v1/agent/history` & `/{request_id}` | User-scoped execution audit history and full persisted snapshot detail | Bearer JWT / API Key |
+| `GET` / `PATCH` | `/api/v1/admin/*` | Administrator overview, user RBAC management, audit logs, pool & health probes | Admin Role Required |
 
 ### 4. Example API Request (cURL)
 
+Register/sign in via `/api/v1/auth/login` to obtain a JWT bearer token, then invoke `/api/v1/agent/run`:
+
 ```bash
 curl -X POST "http://127.0.0.1:8000/api/v1/agent/run" \
-  -H "Authorization: Bearer dev-synthetic-00" \
+  -H "Authorization: Bearer <your_jwt_access_token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "goal": "Review behavioral drift and summarize operational recommendations",
-    "target_user_id": "synthetic_user_00"
+    "goal": "Review behavioural drift and summarize operational recommendations"
   }'
 ```
 
 ### 5. Run Backend & Integration Benchmarks
 
 ```powershell
-python scripts/run_milestone9.py --seed 42
+.\.venv\Scripts\python.exe scripts/run_milestone9.py --seed 42
 ```
 
 ---
 
 ## Frontend Dashboard (React & TypeScript)
 
-Milestone 10 introduces a responsive single-page application dashboard built with **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, and **Recharts**.
+The responsive single-page application dashboard is built with **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, and **Recharts**.
 
 ### 1. Frontend Prerequisites & Installation
 
@@ -394,19 +451,16 @@ Create a `.env` file inside `frontend/` (or copy from `frontend/.env.example`):
 
 ```bash
 VITE_API_BASE_URL=http://127.0.0.1:8000
-VITE_DEFAULT_AUTH_TOKEN=dev-synthetic-00
-VITE_DEFAULT_USER_ID=synthetic_user_00
 ```
 
-> [!SECURITY]
-> **No Secrets in Browser Builds:** The frontend environment contains exclusively public client configurations. Server-side secrets, database passwords, and Gemini API keys must never be placed in `frontend/.env`.
+> **Security Note — No Secrets in Browser Builds:** All `VITE_*` variables are bundled into client-side JavaScript. Never place database passwords, signing secrets, dev tokens, or Gemini API keys inside `frontend/.env`.
 
 ### 3. Running the Full Stack Locally
 
 **Terminal 1 — Start the FastAPI Service:**
 ```powershell
 # In project root with .venv active:
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 **Terminal 2 — Start the React Development Server:**
@@ -415,49 +469,40 @@ cd frontend
 npm run dev
 ```
 
-Open your browser at [http://localhost:5173](http://localhost:5173).
+Open your browser at [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
 ### 4. Authentication & Role-Based Access Control
 
-The application features full cryptographic authentication with partitioned experiences:
-- **Public Experience (`/`):** Marketing landing page, registration (`/signup`), login (`/signin`), terms of service (`/terms`), and privacy policy (`/privacy`).
-- **User Workspace (`/app/*`):** Consumer-grade personal behavioural dashboard. Regular users access only their authorized data (`user_id`). All infrastructure diagnostics, database pool latencies, and service health monitors are removed.
-- **Admin Console (`/admin/*`):** Operational governance dashboard with database pool metrics, cognitive engine diagnostics, registered user directory, and multi-tenant audit execution history.
-- **Seeded Development Credentials:**
-  - Standard User: `demo@cognitivetwin.ai` / `DemoPass123!` (lands on `/app`)
-  - Administrator: `admin@cognitivetwin.ai` / `AdminPass123!` (lands on `/admin`)
+The application enforces cryptographic PBKDF2-HMAC-SHA256 + signed HS256 JWT authentication across partitioned routes:
+- **Public Experience (`/`):** Landing page, registration (`/signup`), login (`/signin`), terms of service (`/terms`), and privacy policy (`/privacy`).
+- **User Workspace (`/app/*`):** Consumer behavioural workspace isolated strictly to the authenticated user's persisted PostgreSQL telemetry (zero backend infrastructure diagnostics). An explicit **Demo Environment** toggle allows previewing client-side synthetic personas (`isExplicitDemo === true`) clearly labelled as synthetic.
+- **Admin Console (`/admin/*`):** Role-gated operational console displaying live PostgreSQL connection pool metrics, engine diagnostics, user account management, and multi-tenant execution snapshots.
 
 ### 5. Application Experiences & Routes
 
-- **Public Routes:**
-  - Landing Page (`/`): Product overview, interactive feature cards, responsible AI notices, and CTA.
-  - Sign In (`/signin`): Live credential authentication with show/hide password and quick test account fill buttons.
-  - Sign Up (`/signup`): User registration with password strength validation and terms agreement.
-- **Regular User Routes (`/app/*`):**
-  - Personal Overview (`/app`): Personal baseline indicators, drift alerts, prioritized interventions, and recent inquiries.
-  - Behavioural Insights (`/app/insights`): Empirical telemetry, focus hours, meeting duration, and temporal patterns.
-  - Drift Detection (`/app/drift`): Longitudinal covariate shift detection via Kolmogorov-Smirnov test.
-  - Recommendations (`/app/recommendations`): Prioritized behavioural interventions with evidence rationales.
-  - What-if Simulation (`/app/simulation`): Counterfactual scenario simulation with non-causal disclosures.
-  - AI Agent Workspace (`/app/agent`): Interactive LangGraph agent console powered by Google Gemini.
-  - Execution History (`/app/history`): Personal audit trail of agent executions and tool traces.
-- **Administrator Routes (`/admin/*`):**
-  - Admin Overview (`/admin`): Real-time metrics on registered users, active accounts, execution counts, and database health.
-  - System Health (`/admin/health`): Connection pool telemetry, query latency, and cognitive model readiness.
-  - User Directory (`/admin/users`): Multi-tenant account directory with role assignments and activity metrics.
-  - Audit Trail (`/admin/audit`): System-wide execution logs with tool latencies and outcome statuses.
+- **Public Routes:** Landing (`/`), Sign In (`/signin`), Sign Up (`/signup`), Privacy Policy (`/privacy`), Terms of Use (`/terms`).
+- **Regular User Routes (`/app/*`):** Overview (`/app`), Behavioural Insights (`/app/insights`), Drift Detection (`/app/drift` — Mann-Whitney U with Benjamini-Hochberg FDR, Cohen's d, Wasserstein EMD, and PSI), Recommendations (`/app/recommendations`), What-if Simulation (`/app/simulation`), AI Agent Workspace (`/app/agent`), Execution History (`/app/history`), Account & Settings (`/app/settings`).
+- **Administrator Routes (`/admin/*`):** Admin Overview (`/admin`), System Health (`/admin/health`), User Directory (`/admin/users`), Audit Trail (`/admin/audit`), Model & Engine Analytics (`/admin/analytics`), Security & Governance (`/admin/security`), System Configuration (`/admin/configuration`).
 
 ### 6. Frontend Testing & Production Build
 
 ```powershell
 cd frontend
 
-# Run automated Vitest test suite (24 unit/integration tests)
-npm test
+# Run automated Vitest test suite (77 tests across 13 suites)
+npm test -- --run
 
-# Run TypeScript type check and production bundle build
+# Run TypeScript type check and production Vite bundle build
 npm run build
 ```
+
+---
+
+## Known Limitations
+
+- **Process-Local Rate Limiter:** Built-in request throttling (`RATE_LIMIT_BACKEND=memory`) tracks windows in single-process Python memory. Production multi-worker or multi-instance deployments must either run a single API worker behind a reverse proxy or enforce shared rate limits at the reverse proxy / API gateway (Nginx, Envoy, Cloudflare, etc.). See [docs/OPERATIONS_AND_PRODUCTION.md](docs/OPERATIONS_AND_PRODUCTION.md).
+- **External LLM Dependency:** `AGENT_MODE=llm` depends on external Google Gemini API availability and quota; transient upstream `503 UNAVAILABLE`, timeout, or rate-limit responses automatically fall back to rule-based deterministic execution (`llm:deterministic_fallback`) with explicit provenance labeling.
+- **Monitoring & Scheduled Backups:** Readiness probes (`/health/ready`) and manual `pg_dump`/`pg_restore` backup procedures are verified, whereas automated scheduled cron backups and external APM/alerting pipelines are deployment responsibilities not bundled inside this repository.
 
 ---
 

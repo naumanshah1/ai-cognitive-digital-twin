@@ -68,7 +68,7 @@ export const AdminConfigurationPage: React.FC = () => {
 
       {/* Configuration Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* PostgreSQL Database */}
+        {/* Database Settings */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
           <div className="flex items-center space-x-3 mb-6">
             <div className="p-2.5 bg-indigo-500/10 text-indigo-400 rounded-lg">
@@ -76,31 +76,49 @@ export const AdminConfigurationPage: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-semibold text-white">Database & Pool Settings</h2>
-              <p className="text-xs text-slate-400">PostgreSQL engine and connection pool parameters</p>
+              <p className="text-xs text-slate-400">Active SQLAlchemy engine and connection pool parameters</p>
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Engine / Dialect</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.database?.dialect ?? 'PostgreSQL via psycopg'}</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.database?.dialect ?? 'Unavailable'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Connection Status</span>
-              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <CheckCircle2 className="w-3 h-3" />
-                <span className="capitalize">{data?.database?.status ?? 'connected'}</span>
+              <span
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
+                  data?.database?.status === 'connected'
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : data?.database?.status === 'unreachable'
+                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {data?.database?.status === 'connected' ? (
+                  <CheckCircle2 className="w-3 h-3" />
+                ) : (
+                  <AlertTriangle className="w-3 h-3" />
+                )}
+                <span className="capitalize">{data?.database?.status ?? 'Unavailable'}</span>
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Pool Size / Max Overflow</span>
               <span className="text-xs font-mono font-medium text-white">
-                {data?.database?.pool_size ?? 10} connections (overflow: {data?.database?.max_overflow ?? 5})
+                {data?.database?.pool_size != null
+                  ? `${data.database.pool_size} connections (overflow: ${data.database.max_overflow ?? 0})`
+                  : 'N/A'}
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Pool Timeout</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.database?.pool_timeout ?? 30}s</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.database?.pool_timeout != null ? `${data.database.pool_timeout}s` : 'N/A'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Credentials Exposure</span>
@@ -124,27 +142,53 @@ export const AdminConfigurationPage: React.FC = () => {
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Primary Provider</span>
-              <span className="text-xs font-semibold text-cyan-400 capitalize">{data?.llm?.provider ?? 'Gemini'}</span>
+              <span className="text-xs font-semibold text-cyan-400 capitalize">
+                {data?.llm?.provider ?? 'Unavailable'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Model Name</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.llm?.model_name ?? 'gemini-2.5-flash'}</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.llm?.model_name ?? 'Unavailable'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Agent Mode</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.llm?.agent_mode ?? 'llm:gemini'}</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.llm?.agent_mode ?? 'Unavailable'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Server API Key State</span>
-              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Configured (Secure Server-Side)</span>
+              <span
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
+                  data?.llm?.api_key_configured === true
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : data?.llm?.api_key_configured === false
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {data?.llm?.api_key_configured === true ? (
+                  <CheckCircle2 className="w-3 h-3" />
+                ) : (
+                  <AlertTriangle className="w-3 h-3" />
+                )}
+                <span>
+                  {data?.llm?.api_key_configured === true
+                    ? 'Configured (Secure Server-Side)'
+                    : data?.llm?.api_key_configured === false
+                    ? 'Not Configured'
+                    : 'Unavailable'}
+                </span>
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Max Steps / Tool Limit</span>
               <span className="text-xs font-mono font-medium text-white">
-                {data?.llm?.max_steps ?? 10} steps / {data?.llm?.max_tool_calls ?? 8} tools
+                {data?.llm?.max_steps != null && data?.llm?.max_tool_calls != null
+                  ? `${data.llm.max_steps} steps / ${data.llm.max_tool_calls} tools`
+                  : 'N/A'}
               </span>
             </div>
           </div>
@@ -158,26 +202,26 @@ export const AdminConfigurationPage: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-semibold text-white">Core Framework Architecture</h2>
-              <p className="text-xs text-slate-400">Verified technology stack components</p>
+              <p className="text-xs text-slate-400">Server-reported technology stack components</p>
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Backend API</span>
-              <span className="text-xs font-medium text-white">{data?.frameworks?.backend ?? 'FastAPI (Python 3.14)'}</span>
+              <span className="text-xs font-medium text-white">{data?.frameworks?.backend ?? 'Unavailable'}</span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Persistence / ORM</span>
-              <span className="text-xs font-medium text-white">{data?.frameworks?.orm ?? 'SQLAlchemy 2.0 & Alembic'}</span>
+              <span className="text-xs font-medium text-white">{data?.frameworks?.orm ?? 'Unavailable'}</span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Agentic Orchestration</span>
-              <span className="text-xs font-medium text-white">{data?.frameworks?.agentic_ai ?? 'LangGraph & LangChain Core'}</span>
+              <span className="text-xs font-medium text-white">{data?.frameworks?.agentic_ai ?? 'Unavailable'}</span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Frontend Client</span>
-              <span className="text-xs font-medium text-white">{data?.frameworks?.frontend ?? 'React 19, TypeScript 5, Vite, Tailwind CSS v4'}</span>
+              <span className="text-xs font-medium text-white">{data?.frameworks?.frontend ?? 'Unavailable'}</span>
             </div>
           </div>
         </div>
@@ -196,25 +240,53 @@ export const AdminConfigurationPage: React.FC = () => {
 
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
-              <span className="text-xs text-slate-400">Latest Migration Revision</span>
+              <span className="text-xs text-slate-400">Current Migration Revision</span>
               <span className="text-xs font-mono font-semibold text-indigo-400">
-                {data?.database_migrations?.latest_revision ?? '002_add_auth_and_roles'}
+                {data?.database_migrations?.current_revision ??
+                  data?.database_migrations?.latest_revision ??
+                  (data?.database_migrations?.status === 'not_stamped' ? 'None (Not stamped)' : 'Unavailable')}
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Migration Status</span>
-              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Up to date</span>
+              <span
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
+                  data?.database_migrations?.status === 'applied'
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : data?.database_migrations?.status === 'not_stamped'
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {data?.database_migrations?.status === 'applied' ? (
+                  <CheckCircle2 className="w-3 h-3" />
+                ) : (
+                  <AlertTriangle className="w-3 h-3" />
+                )}
+                <span className="capitalize">
+                  {data?.database_migrations?.status === 'applied'
+                    ? 'Applied'
+                    : data?.database_migrations?.status === 'not_stamped'
+                    ? 'Not Stamped'
+                    : 'Unavailable'}
+                </span>
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Sliding Window Rate Limit</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.security_policies?.rate_limit_per_minute ?? 60} req/min</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.security_policies?.rate_limit_per_minute != null
+                  ? `${data.security_policies.rate_limit_per_minute} req/min`
+                  : 'N/A'}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-950 border border-slate-800 rounded-lg">
               <span className="text-xs text-slate-400">Session Token Expiry</span>
-              <span className="text-xs font-mono font-medium text-white">{data?.security_policies?.token_expiration_hours ?? 24} hours</span>
+              <span className="text-xs font-mono font-medium text-white">
+                {data?.security_policies?.token_expiration_hours != null
+                  ? `${data.security_policies.token_expiration_hours} hours`
+                  : 'N/A'}
+              </span>
             </div>
           </div>
         </div>

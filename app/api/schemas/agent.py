@@ -55,6 +55,18 @@ class AgentRunResponse(BaseModel):
     verification: Dict[str, Any] = Field(
         ..., description="Verification findings and grounding audit results"
     )
+    data_source: str = Field(
+        default="unknown",
+        description="Input observation provenance: real_user_telemetry, synthetic_demo_telemetry, mixed, or unknown",
+    )
+    training_data_source: str = Field(
+        default="unknown",
+        description="Training data provenance of any ML models used (e.g. synthetic_cohort, not_applicable, unknown)",
+    )
+    personalization_scope: str = Field(
+        default="unknown",
+        description="Whether results use user observations only or user observations evaluated on global model parameters",
+    )
     execution_trace_summary: List[Dict[str, Any]] = Field(
         default_factory=list, description="Audit trace of tools proposed, approved, and executed"
     )

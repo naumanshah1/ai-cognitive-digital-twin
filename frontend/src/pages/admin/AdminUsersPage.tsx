@@ -8,18 +8,25 @@ import { api, ApiClientError } from '../../services/api';
 import type { AdminUserItem } from '../../types/api';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 
+const PAGE_SIZE = 25;
+
 export const AdminUsersPage: React.FC = () => {
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [error, setError] = useState<string | null>(null);
 
   const fetchUsers = async () => {
     setError(null);
     try {
-      const data = await api.getAdminUsers(100, 0);
+      const data = await api.getAdminUsers(PAGE_SIZE, offset, undefined, {
+        search: searchQuery,
+        role: roleFilter,
+      });
       setUsers(data.items || []);
       setTotal(data.total || 0);
     } catch (err: unknown) {
@@ -36,22 +43,12 @@ export const AdminUsersPage: React.FC = () => {
 
   useEffect(() => {
     fetchUsers();
-  }, []);
+  }, [offset, roleFilter, searchQuery]);
 
   const handleRefresh = () => {
     setRefreshing(true);
     fetchUsers();
   };
-
-  const filteredUsers = users.filter((u) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      u.username.toLowerCase().includes(q) ||
-      u.display_name.toLowerCase().includes(q) ||
-      (u.email && u.email.toLowerCase().includes(q)) ||
-      u.role.toLowerCase().includes(q)
-    );
-  });
 
   if (loading) {
     return <LoadingSpinner message="Retrieving registered user accounts..." fullHeight />;
@@ -91,19 +88,37 @@ export const AdminUsersPage: React.FC = () => {
       )}
 
       {/* Filter / Search Bar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search by name, email, username or role..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
-          />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-1 items-center gap-3 max-w-xl">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search by name, email, or username..."
+              value={searchQuery}
+              onChange={(e) => {
+                setOffset(0);
+                setSearchQuery(e.target.value);
+              }}
+              className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+            />
+          </div>
+          <select
+            aria-label="Filter by role"
+            value={roleFilter}
+            onChange={(e) => {
+              setOffset(0);
+              setRoleFilter(e.target.value);
+            }}
+            className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none"
+          >
+            <option value="ALL">All Roles</option>
+            <option value="user">Standard Users</option>
+            <option value="admin">Admins</option>
+          </select>
         </div>
         <div className="text-xs text-slate-400 font-medium">
-          Showing {filteredUsers.length} of {total} accounts
+          Showing {users.length} of {total} accounts
         </div>
       </div>
 
@@ -123,14 +138,14 @@ export const AdminUsersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-slate-300">
-              {filteredUsers.length === 0 ? (
+              {users.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center py-8 text-slate-500 text-xs">
                     No matching user accounts found.
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((item) => (
+                users.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center space-x-3">
@@ -144,7 +159,7 @@ export const AdminUsersPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">
-                      {item.email || <span className="text-slate-600">none (synthetic)</span>}
+                      {item.email || <span className="text-slate-500">Not provided</span>}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -159,10 +174,17 @@ export const AdminUsersPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center text-xs text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
-                        Active
-                      </span>
+                      {item.is_active ? (
+                        <span className="inline-flex items-center text-xs text-emerald-400">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
+                          Active
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center text-xs text-rose-400">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 mr-1.5" />
+                          Inactive
+                        </span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 font-mono font-medium text-slate-200">
                       {item.execution_count}
@@ -184,9 +206,9 @@ export const AdminUsersPage: React.FC = () => {
                             setUsers(users.map((u) => (u.id === updated.id ? updated : u)));
                           } catch (err: unknown) {
                             if (err instanceof ApiClientError) {
-                              alert(`Failed to update role: ${err.message}`);
+                              setError(`Failed to update role: ${err.message}`);
                             } else {
-                              alert('Failed to update role.');
+                              setError('Failed to update role.');
                             }
                           }
                         }}
@@ -201,6 +223,31 @@ export const AdminUsersPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800 text-xs text-slate-400">
+            <span>
+              Page {Math.floor(offset / PAGE_SIZE) + 1} of {Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            </span>
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={offset + PAGE_SIZE >= total}
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+                className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -65,7 +65,10 @@ def run_benchmarks(seed: int = 42) -> Dict[str, Any]:
     test_engine = create_engine(test_db_url, connect_args={"check_same_thread": False})
     set_engine(test_engine)
 
-    # Configure mock agent for offline reproducibility
+    # Configure mock agent and explicit test-mode dev tokens for offline reproducibility
+    os.environ["APP_ENV"] = "test"
+    os.environ["ALLOW_DEV_TOKENS"] = "true"
+    get_settings.cache_clear()
     mock_provider = MockLLMProvider()
     mock_agent = CognitiveTwinAgent(provider=mock_provider)
     agent_service._agent = mock_agent

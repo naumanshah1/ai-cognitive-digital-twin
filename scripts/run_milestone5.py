@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
+from typing import Any
 
 # Ensure repository root is on sys.path
 repo_root = Path(__file__).resolve().parent.parent
@@ -25,6 +26,7 @@ from app.ml.temporal import (
     ProductivityLSTM,
     TemporalPreprocessor,
     TemporalSequenceData,
+    build_seeded_lstm,
     build_temporal_sequences,
     evaluate_forecasting_baselines,
     plot_forecasting_model_comparison,
@@ -155,11 +157,12 @@ def run_milestone5_experiments(
     # 6. Train PyTorch LSTM Forecasters
     print("\n[Step 6/6] Training PyTorch LSTM forecasters...")
     # Candidate 1: Primary Lookback (L=7)
-    lstm_primary = ProductivityLSTM(
+    lstm_primary = build_seeded_lstm(
         input_dim=len(feature_cols),
         hidden_dim=hidden_dim,
         num_layers=1,
         dropout=0.1,
+        seed=seed,
     )
     print(f"  Training LSTM (Lookback={lookback}, hidden_dim={hidden_dim}, lr={lr})...")
     lstm_primary, history_primary, best_epoch_primary = train_lstm_forecaster(
@@ -184,11 +187,12 @@ def run_milestone5_experiments(
     )
 
     # Candidate 2: Alternative Lookback (L=14)
-    lstm_compare = ProductivityLSTM(
+    lstm_compare = build_seeded_lstm(
         input_dim=len(feature_cols),
         hidden_dim=hidden_dim,
         num_layers=1,
         dropout=0.1,
+        seed=seed,
     )
     print(f"  Training LSTM (Lookback={compare_lookback}, hidden_dim={hidden_dim}, lr={lr})...")
     lstm_compare, history_compare, best_epoch_compare = train_lstm_forecaster(
@@ -561,6 +565,7 @@ if __name__ == "__main__":
     parser.add_argument("--hidden_dim", type=int, default=32, help="LSTM hidden layer dimension")
     parser.add_argument("--epochs", type=int, default=50, help="Maximum training epochs for LSTM")
     parser.add_argument("--lr", type=float, default=0.002, help="Learning rate for Adam optimizer")
+    parser.add_argument("--output-root", type=Path, default=repo_root, help="Root directory for generated artifacts and reports")
     args = parser.parse_args()
 
     run_milestone5_experiments(
@@ -572,4 +577,5 @@ if __name__ == "__main__":
         hidden_dim=args.hidden_dim,
         epochs=args.epochs,
         lr=args.lr,
+        output_root=args.output_root,
     )

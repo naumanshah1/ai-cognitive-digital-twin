@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 import pytest
 
+from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import create_app_engine, reset_engine, set_engine
 from app.main import app
@@ -11,12 +12,17 @@ client = TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture(autouse=True)
-def setup_isolated_db():
+def setup_isolated_db(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+
     engine = create_app_engine("sqlite:///:memory:")
     set_engine(engine)
     Base.metadata.create_all(engine)
     yield
     reset_engine()
+    get_settings.cache_clear()
 
 
 def test_cors_preflight_for_localhost_5173():

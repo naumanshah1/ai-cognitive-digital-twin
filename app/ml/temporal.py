@@ -5,11 +5,13 @@ forecasting baselines (Training-Mean, Persistence, Lagged Ridge Regression), and
 PyTorch LSTM with early stopping and checkpoint restoration for next-day productivity forecasting.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import random
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import joblib
 import numpy as np
@@ -322,6 +324,52 @@ def set_seed(seed: int = 42) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
+@contextmanager
+def deterministic_torch_context(
+    seed: int = 42,
+    use_deterministic_algorithms: bool = True,
+) -> Iterator[None]:
+    """Temporarily seed Python/NumPy/PyTorch and enforce deterministic ops without leaking global RNG state."""
+    py_state = random.getstate()
+    np_state = np.random.get_state()
+    torch_state = torch.get_rng_state()
+    cuda_available = torch.cuda.is_available()
+    cuda_states = torch.cuda.get_rng_state_all() if cuda_available else None
+    prev_det_enabled = torch.are_deterministic_algorithms_enabled()
+    prev_det_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+
+    try:
+        set_seed(seed)
+        if use_deterministic_algorithms:
+            warn_only = bool(cuda_available and not os.environ.get("CUBLAS_WORKSPACE_CONFIG"))
+            torch.use_deterministic_algorithms(True, warn_only=warn_only)
+        yield
+    finally:
+        torch.use_deterministic_algorithms(prev_det_enabled, warn_only=prev_det_warn_only)
+        torch.set_rng_state(torch_state)
+        if cuda_available and cuda_states is not None:
+            torch.cuda.set_rng_state_all(cuda_states)
+        np.random.set_state(np_state)
+        random.setstate(py_state)
+
+
+def build_seeded_lstm(
+    input_dim: int,
+    hidden_dim: int = 32,
+    num_layers: int = 1,
+    dropout: float = 0.1,
+    seed: int = 42,
+) -> ProductivityLSTM:
+    """Instantiate ProductivityLSTM with deterministic weight initialization isolated to the supplied seed."""
+    with deterministic_torch_context(seed=seed, use_deterministic_algorithms=True):
+        return ProductivityLSTM(
+            input_dim=input_dim,
+            hidden_dim=hidden_dim,
+            num_layers=num_layers,
+            dropout=dropout,
+        )
+
+
 def train_lstm_forecaster(
     model: ProductivityLSTM,
     train_data: TemporalSequenceData,
@@ -334,8 +382,6 @@ def train_lstm_forecaster(
     seed: int = 42,
 ) -> tuple[ProductivityLSTM, dict[str, list[float]], int]:
     """Train LSTM with early stopping on validation loss and restore best checkpoint."""
-    set_seed(seed)
-
     # Scale inputs using training-fitted preprocessor
     X_train_scaled = preprocessor.transform_X(train_data.X)
     y_train_scaled = preprocessor.transform_y(train_data.y)
@@ -345,72 +391,82 @@ def train_lstm_forecaster(
     train_ds = PyTorchTemporalDataset(X_train_scaled, y_train_scaled)
     val_ds = PyTorchTemporalDataset(X_val_scaled, y_val_scaled)
 
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
+    with deterministic_torch_context(seed=seed, use_deterministic_algorithms=True):
+        loader_generator = torch.Generator()
+        loader_generator.manual_seed(seed)
 
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
-    criterion = nn.MSELoss()
+        train_loader = DataLoader(
+            train_ds,
+            batch_size=batch_size,
+            shuffle=True,
+            generator=loader_generator,
+            num_workers=0,
+        )
+        val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
 
-    history = {"train_loss": [], "val_loss": [], "val_rmse": []}
+        optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
+        criterion = nn.MSELoss()
 
-    best_val_loss = float("inf")
-    best_state_dict = None
-    best_epoch = 0
-    patience_counter = 0
+        history = {"train_loss": [], "val_loss": [], "val_rmse": []}
 
-    for epoch in range(1, epochs + 1):
-        model.train()
-        train_loss_total = 0.0
-        n_train_batches = 0
+        best_val_loss = float("inf")
+        best_state_dict = None
+        best_epoch = 0
+        patience_counter = 0
 
-        for batch_X, batch_y in train_loader:
-            optimizer.zero_grad()
-            preds = model(batch_X)
-            loss = criterion(preds, batch_y.view(-1))
-            loss.backward()
-            optimizer.step()
+        for epoch in range(1, epochs + 1):
+            model.train()
+            train_loss_total = 0.0
+            n_train_batches = 0
 
-            train_loss_total += loss.item() * len(batch_y)
-            n_train_batches += len(batch_y)
-
-        epoch_train_loss = train_loss_total / max(1, n_train_batches)
-
-        # Validation phase
-        model.eval()
-        val_loss_total = 0.0
-        n_val_batches = 0
-        all_val_preds = []
-
-        with torch.no_grad():
-            for batch_X, batch_y in val_loader:
+            for batch_X, batch_y in train_loader:
+                optimizer.zero_grad()
                 preds = model(batch_X)
                 loss = criterion(preds, batch_y.view(-1))
-                val_loss_total += loss.item() * len(batch_y)
-                n_val_batches += len(batch_y)
-                all_val_preds.append(preds.cpu())
+                loss.backward()
+                optimizer.step()
 
-        epoch_val_loss = val_loss_total / max(1, n_val_batches)
-        val_preds_arr = torch.cat(all_val_preds).numpy()
-        val_preds_orig = preprocessor.inverse_transform_y(val_preds_arr)
-        val_metrics = compute_regression_metrics(val_data.y, val_preds_orig)
+                train_loss_total += loss.item() * len(batch_y)
+                n_train_batches += len(batch_y)
 
-        history["train_loss"].append(round(epoch_train_loss, 5))
-        history["val_loss"].append(round(epoch_val_loss, 5))
-        history["val_rmse"].append(round(val_metrics.rmse, 4))
+            epoch_train_loss = train_loss_total / max(1, n_train_batches)
 
-        if epoch_val_loss < best_val_loss:
-            best_val_loss = epoch_val_loss
-            best_epoch = epoch
-            best_state_dict = {k: v.cpu().clone() for k, v in model.state_dict().items()}
-            patience_counter = 0
-        else:
-            patience_counter += 1
-            if patience_counter >= patience:
-                break
+            # Validation phase
+            model.eval()
+            val_loss_total = 0.0
+            n_val_batches = 0
+            all_val_preds = []
 
-    # Restore best checkpoint
-    if best_state_dict is not None:
-        model.load_state_dict(best_state_dict)
+            with torch.no_grad():
+                for batch_X, batch_y in val_loader:
+                    preds = model(batch_X)
+                    loss = criterion(preds, batch_y.view(-1))
+                    val_loss_total += loss.item() * len(batch_y)
+                    n_val_batches += len(batch_y)
+                    all_val_preds.append(preds.cpu())
+
+            epoch_val_loss = val_loss_total / max(1, n_val_batches)
+            val_preds_arr = torch.cat(all_val_preds).numpy()
+            val_preds_orig = preprocessor.inverse_transform_y(val_preds_arr)
+            val_metrics = compute_regression_metrics(val_data.y, val_preds_orig)
+
+            history["train_loss"].append(round(epoch_train_loss, 5))
+            history["val_loss"].append(round(epoch_val_loss, 5))
+            history["val_rmse"].append(round(val_metrics.rmse, 4))
+
+            if epoch_val_loss < best_val_loss:
+                best_val_loss = epoch_val_loss
+                best_epoch = epoch
+                best_state_dict = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+                patience_counter = 0
+            else:
+                patience_counter += 1
+                if patience_counter >= patience:
+                    break
+
+        # Restore best checkpoint
+        if best_state_dict is not None:
+            model.load_state_dict(best_state_dict)
 
     return model, history, best_epoch
 

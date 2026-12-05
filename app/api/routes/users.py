@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import AuthenticatedPrincipal, get_current_user
 from app.api.schemas.users import UserProfile, UserResponse
+from app.core.config import get_settings
 from app.db.models.user import User
 from app.db.session import get_db
 
@@ -22,40 +23,57 @@ router = APIRouter(prefix="/api/v1/users", tags=["Users"])
 def get_my_profile(
     current_user: AuthenticatedPrincipal = Depends(get_current_user),
     db: Session = Depends(get_db),
+    settings=Depends(get_settings),
 ) -> UserProfile:
-    """Return identity and scope of the authenticated client."""
+    """Return identity and scope of the authenticated client. Fails closed on DB errors."""
     now = datetime.now(timezone.utc)
     try:
         user_row = db.execute(
             select(User).where(User.id == current_user.user_id)
         ).scalar_one_or_none()
-        if user_row:
-            user_role = user_row.role or current_user.role
-            return UserProfile(
-                id=user_row.id,
-                username=user_row.username,
-                email=user_row.email or current_user.email,
-                display_name=user_row.display_name,
-                role=user_role,
-                is_active=user_row.is_active,
-                created_at=user_row.created_at,
-                roles=current_user.roles,
-                authorized_scopes=list(current_user.authorized_scopes),
-            )
     except Exception:
-        # Fall back to principal data if DB is unavailable or user not yet in DB
-        pass
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service temporarily unavailable. Unable to verify user profile.",
+        )
 
-    return UserProfile(
-        id=current_user.user_id,
-        username=current_user.username,
-        email=current_user.email,
-        display_name=current_user.display_name,
-        role=current_user.role,
-        is_active=True,
-        created_at=now,
-        roles=current_user.roles,
-        authorized_scopes=list(current_user.authorized_scopes),
+    if user_row is not None:
+        if not user_row.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is inactive or deactivated.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        user_role = user_row.role or current_user.role
+        return UserProfile(
+            id=user_row.id,
+            username=user_row.username,
+            email=user_row.email or current_user.email,
+            display_name=user_row.display_name,
+            role=user_role,
+            is_active=user_row.is_active,
+            created_at=user_row.created_at,
+            roles=current_user.roles,
+            authorized_scopes=list(current_user.authorized_scopes),
+        )
+
+    if settings.dev_tokens_enabled:
+        return UserProfile(
+            id=current_user.user_id,
+            username=current_user.username,
+            email=current_user.email,
+            display_name=current_user.display_name,
+            role=current_user.role,
+            is_active=True,
+            created_at=now,
+            roles=current_user.roles,
+            authorized_scopes=list(current_user.authorized_scopes),
+        )
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="User account not found.",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
@@ -69,6 +87,7 @@ def get_user_by_id(
     user_id: str,
     current_user: AuthenticatedPrincipal = Depends(get_current_user),
     db: Session = Depends(get_db),
+    settings=Depends(get_settings),
 ) -> UserResponse:
     """Retrieve user profile ensuring caller has authorized scope."""
     if not current_user.is_authorized_for_user(user_id):
@@ -82,22 +101,31 @@ def get_user_by_id(
         user_row = db.execute(
             select(User).where(User.id == user_id)
         ).scalar_one_or_none()
-        if user_row:
-            return UserResponse(
-                id=user_row.id,
-                username=user_row.username,
-                display_name=user_row.display_name,
-                is_active=user_row.is_active,
-                created_at=user_row.created_at,
-            )
     except Exception:
-        pass
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service temporarily unavailable. Unable to retrieve user profile.",
+        )
 
-    # Return profile for known authorized scope
-    return UserResponse(
-        id=user_id,
-        username=user_id,
-        display_name=f"User ({user_id})",
-        is_active=True,
-        created_at=now,
+    if user_row is not None:
+        return UserResponse(
+            id=user_row.id,
+            username=user_row.username,
+            display_name=user_row.display_name,
+            is_active=user_row.is_active,
+            created_at=user_row.created_at,
+        )
+
+    if settings.dev_tokens_enabled:
+        return UserResponse(
+            id=user_id,
+            username=user_id,
+            display_name=f"User ({user_id})",
+            is_active=True,
+            created_at=now,
+        )
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"User '{user_id}' not found.",
     )

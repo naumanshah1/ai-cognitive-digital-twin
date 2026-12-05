@@ -17,7 +17,11 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def setup_isolated_db():
+def setup_isolated_db(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+
     engine = create_app_engine("sqlite:///:memory:")
     set_engine(engine)
     Base.metadata.create_all(engine)
@@ -30,6 +34,7 @@ def setup_isolated_db():
     rate_limiter.limit = get_settings().api_rate_limit_per_minute
     rate_limiter.history.clear()
     reset_engine()
+    get_settings.cache_clear()
 
 
 def test_missing_auth_header_returns_401():

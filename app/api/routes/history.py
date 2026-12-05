@@ -3,16 +3,66 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.agent.models import aggregate_provenance_from_tool_dicts
 from app.api.dependencies import AuthenticatedPrincipal, get_current_user
 from app.api.schemas.history import (
     HistoryDetailResponse,
     HistoryItem,
     HistoryListResponse,
 )
+from app.db.models.history import AgentExecutionRecord
 from app.db.session import get_db
 from app.services.history_service import HistoryService
 
 router = APIRouter(prefix="/api/v1/agent/history", tags=["History"])
+
+
+def build_history_detail_response(record: AgentExecutionRecord) -> HistoryDetailResponse:
+    """Serialize an AgentExecutionRecord without fabricating missing legacy snapshot fields."""
+    tools_list = record.tools_called or []
+    if record.data_source is not None:
+        hist_data_src = record.data_source
+        hist_train_src = record.training_data_source
+        hist_scope = record.personalization_scope
+    else:
+        hist_data_src, hist_train_src, hist_scope = aggregate_provenance_from_tool_dicts(tools_list)
+
+    snapshot_complete = bool(
+        record.verification_details is not None or record.findings is not None
+    )
+
+    return HistoryDetailResponse(
+        id=record.id,
+        request_id=record.request_id,
+        user_id=record.user_id,
+        status=record.status,
+        user_goal=record.user_goal,
+        provider=record.provider,
+        model=record.model,
+        execution_mode=record.execution_mode,
+        execution_latency=record.execution_latency,
+        findings_count=record.findings_count,
+        recommendations_count=record.recommendations_count,
+        simulation_performed=record.simulation_performed,
+        verification_passed=record.verification_passed,
+        error_category=record.error_category,
+        findings_summary=record.findings_summary,
+        created_at=record.created_at,
+        snapshot_complete=snapshot_complete,
+        provider_mode=record.provider_mode,
+        fallback_used=record.fallback_used,
+        tools_called=tools_list,
+        findings=record.findings,
+        recommendations=record.recommendations,
+        simulation_result=record.simulation_result,
+        verification=record.verification_details,
+        data_source=hist_data_src,
+        training_data_source=hist_train_src,
+        personalization_scope=hist_scope,
+        disclaimer=record.disclaimer,
+        error_message=record.error_message,
+        error=record.error_detail,
+    )
 
 
 @router.get(
@@ -89,23 +139,4 @@ def get_history_detail(
             detail=f"Execution record with request_id '{request_id}' not found or you do not have permission to access it.",
         )
 
-    return HistoryDetailResponse(
-        id=record.id,
-        request_id=record.request_id,
-        user_id=record.user_id,
-        status=record.status,
-        user_goal=record.user_goal,
-        provider=record.provider,
-        model=record.model,
-        execution_mode=record.execution_mode,
-        execution_latency=record.execution_latency,
-        findings_count=record.findings_count,
-        recommendations_count=record.recommendations_count,
-        simulation_performed=record.simulation_performed,
-        verification_passed=record.verification_passed,
-        error_category=record.error_category,
-        findings_summary=record.findings_summary,
-        created_at=record.created_at,
-        tools_called=record.tools_called or [],
-        error_message=record.error_message,
-    )
+    return build_history_detail_response(record)

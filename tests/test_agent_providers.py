@@ -80,3 +80,89 @@ def test_mock_provider_synthesizes_from_tool_results():
     assert "synthetic_0001" in synthesis["summary"]
     assert len(synthesis["findings"]) == 1
     assert "Analyzed 14 days" in synthesis["findings"][0]
+
+
+def test_gemini_multipart_content_and_timeout_config(monkeypatch):
+    """Verify GeminiProvider handles list content blocks and sets bounded timeout/retries."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "18.5")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "1")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+
+    try:
+        with patch("app.agent.providers.gemini.ChatGoogleGenerativeAI") as mock_chat_cls:
+            prov = GeminiProvider(model_id="gemini-3.5-flash-lite", api_key="secret_test_key_xyz")
+            call_kwargs = mock_chat_cls.call_args.kwargs
+            assert call_kwargs["timeout"] == 18.5
+            assert call_kwargs["max_retries"] == 1
+
+            # Split token list blocks (mirrors LangChain Gemini 3.x responses)
+            mock_chat_cls.return_value.invoke.return_value = SimpleNamespace(
+                content=[
+                    {"type": "text", "text": '```json\n{"intent": "drift_'},
+                    {"type": "text", "text": 'analysis", "planned_tools": [{"tool_name": "detect_behavioral_drift", "arguments": {"user_id": "synthetic_0001"}}]}\n```'},
+                ]
+            )
+            req = AgentRequest(request_id="req_mp", query="Check drift", user_id="synthetic_0001")
+            plan = prov.generate_plan(req, available_tools=[{"name": "detect_behavioral_drift"}])
+            assert plan.intent == "drift_analysis"
+            assert len(plan.planned_tools) == 1
+            assert plan.planned_tools[0].tool_name == "detect_behavioral_drift"
+
+            # Verify error sanitization never echoes resolved API key
+            mock_chat_cls.return_value.invoke.side_effect = RuntimeError("Upstream rejected key=secret_test_key_xyz")
+            with pytest.raises(RuntimeError) as exc_info:
+                prov.generate_plan(req, available_tools=[])
+            assert "secret_test_key_xyz" not in str(exc_info.value)
+    finally:
+        get_settings.cache_clear()
+
+
+def test_gemini_extract_json_rejects_non_object_or_invalid_planned_tools():
+    """Verify non-dict JSON and invalid planned_tools entries fail validation."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    with pytest.raises(ValueError):
+        GeminiProvider._extract_json('["not", "an", "object"]')
+
+    with patch("app.agent.providers.gemini.ChatGoogleGenerativeAI") as mock_chat_cls:
+        prov = GeminiProvider(model_id="gemini-3.5-flash-lite", api_key="test_key_abc")
+        mock_chat_cls.return_value.invoke.return_value = SimpleNamespace(
+            content=[{"type": "text", "text": '{"intent": "bad", "planned_tools": [{"arguments": {}}]}'}]
+        )
+        req = AgentRequest(request_id="req_bad", query="Summarize", user_id="synthetic_0001")
+        with pytest.raises(RuntimeError, match="tool_name"):
+            prov.generate_plan(req, available_tools=[])
+
+
+def test_planning_fallback_disclosed_even_if_synthesis_succeeds():
+    """Ensure LLM planning outage sets llm:deterministic_fallback even when synthesis succeeds."""
+    from app.agent.agent import CognitiveTwinAgent
+    from app.agent.providers import BaseLLMProvider
+
+    class _PlannerFailSynthOkProvider(BaseLLMProvider):
+        model_id = "gemini-3.5-flash-lite"
+
+        def generate_plan(self, request, available_tools, iteration=0, prior_results=None):
+            raise RuntimeError("503 UNAVAILABLE")
+
+        def synthesize_findings(self, request, tool_results):
+            return {
+                "summary": f"Analyzed {len(tool_results)} tool output(s) for {request.user_id}.",
+                "findings": [r.evidence_summary for r in tool_results],
+                "fallback_used": False,
+                "synthesis_provider": "gemini",
+            }
+
+    agent = CognitiveTwinAgent(provider=_PlannerFailSynthOkProvider(), mode="llm")
+    resp = agent.run(
+        AgentRequest(request_id="req_pf", query="Summarize behavioral telemetry", user_id="synthetic_0001"),
+        allow_demo_mode=True,
+    )
+    assert resp.provider_mode == "llm:deterministic_fallback"
+    assert any("planning unavailable" in lim.lower() for lim in resp.limitations_and_uncertainty)
+    assert any(step.get("used_fallback") is True for step in resp.execution_trace if step.get("step") == "plan_step")

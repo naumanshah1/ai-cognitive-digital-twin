@@ -7,10 +7,10 @@ The system synthesizes longitudinal telemetry distributions, behavioural drift i
 2. **What-If Simulation Engine:** Counterfactual exploration of hypothetical behavioral adjustments across retrospective (Milestone 4 Linear Regression) and prospective (Milestone 5 LSTM) forecasting horizons.
 
 ### Key Empirical Findings across Synthetic Cohort ($N=50$ users, $T=90$ days):
-- **Cohort Recommendation Coverage:** Generated **0** prioritized recommendations across 50 users on evaluation date `2026-02-04`.
-- **Controlled Perturbation Sensitivity:** When evaluated on a controlled focus-drop cohort, **66.7%** of affected users triggered the targeted Focus Optimization recommendation (`REC-FOC-001`).
+- **Cohort Recommendation Coverage:** Generated **37** prioritized recommendations across 50 users on evaluation date `2026-03-31`.
+- **Controlled Perturbation Sensitivity:** When evaluated on a controlled focus-drop cohort, **60.0%** of affected users triggered the targeted Focus Optimization recommendation (`REC-FOC-001`).
 - **What-If Elasticity:** In retrospective simulation, a +60 minute focus duration increase yielded a predicted **+4.91 point** productivity score increase, while reducing interruptions by 2/day added **+1.64 points**.
-- **Next-Day Forecasting Simulation:** Increasing focus duration by +60 minutes at the forecast origin shifted next-day predicted productivity by **+0.12 points**.
+- **Next-Day Forecasting Simulation:** Increasing focus duration by +60 minutes at the forecast origin shifted next-day predicted productivity by **+0.95 points**.
 - **Out-of-Distribution Guardrails:** Simulated extreme values (+8h focus duration) were immediately detected and flagged with IQR boundary warnings.
 
 ---
@@ -58,33 +58,33 @@ Every simulation result explicitly carries the non-causal statement:
 
 | Recommendation Category | Rule Identifier | Trigger Count | Mean Priority Score | Primary Evidence Indicator |
 |---|---|---|---|---|
-| **Interruption Management** | `REC-INT-001` | 0 | 0.000 | Daily context switches $\ge 6.0$ / upward drift |
-| **Session Pacing** | `REC-SES-001` | 0 | 0.000 | Utilization $< 65\%$ in extended sessions |
-| **Focus Optimization** | `REC-FOC-001` | 0 | 0.000 | Focus $< 2.0$h / significant downward drift |
+| **Interruption Management** | `REC-INT-001` | 1 | 0.775 | Daily context switches $\ge 6.0$ / upward drift |
+| **Session Pacing** | `REC-SES-001` | 2 | 0.697 | Utilization $< 65\%$ in extended sessions |
+| **Focus Optimization** | `REC-FOC-001` | 3 | 0.796 | Focus $< 2.0$h / significant downward drift |
 | **Sleep Recovery** | `REC-SLP-001` | 0 | 0.000 | Sleep $< 6.0$h / sleep duration downward drift |
-| **Stress Pacing** | `REC-STR-001` | 0 | 0.000 | Stress rating $\ge 3.8$ / upward drift |
-| **Task Calibration** | `REC-TSK-001` | 0 | 0.000 | High planned tasks with completion $< 55\%$ |
+| **Stress Pacing** | `REC-STR-001` | 4 | 0.698 | Stress rating $\ge 3.8$ / upward drift |
+| **Task Calibration** | `REC-TSK-001` | 27 | 0.690 | High planned tasks with completion $< 55\%$ |
 | **Data Collection** | `REC-DAT-001` | 0 | 0.000 | Monitoring records $< 4$ days |
 
 ### 4.2 Retrospective What-If Scenarios (Sample User `synthetic_0001`)
 
 | Scenario ID | Scenario Description | Features Modified | Base Pred | Sim Pred | Delta (pts) | Out-of-Distribution Warning |
 |---|---|---|---|---|---|---|
-| `SIM-BASE` | Baseline (Zero Modification) | `None` | 50.10 | 50.10 | ** +0.00** | No (In-Bounds) |
-| `SIM-FOC-P30` | Focus Duration +30 Min | `focus_duration_hours` | 50.10 | 52.84 | ** +2.73** | No (In-Bounds) |
-| `SIM-FOC-P60` | Focus Duration +60 Min | `focus_duration_hours` | 50.10 | 55.57 | ** +5.47** | No (In-Bounds) |
-| `SIM-INT-M2` | Interruption Reduction (-2/day) | `interruption_count` | 50.10 | 53.94 | ** +3.84** | No (In-Bounds) |
-| `SIM-SLP-P60` | Sleep Duration +60 Min | `sleep_hours` | 50.10 | 51.82 | ** +1.72** | No (In-Bounds) |
-| `SIM-DEEP-SPRINT` | Deep Work Sprint (+1h Focus, -2 Int, +1h Session) | `focus_duration_hours, interruption_count, work_session_duration_hours` | 50.10 | 58.09 | ** +7.99** | No (In-Bounds) |
-| `SIM-STRESS-BUFFER` | Stress Mitigation (-1 Stress, -30m Inactivity) | `perceived_stress, inactivity_duration_hours` | 50.10 | 46.94 | ** -3.16** | No (In-Bounds) |
-| `SIM-OOD-EXTREME` | Extreme Out-of-Distribution (+8h Focus) | `focus_duration_hours, work_session_duration_hours` | 50.10 | 92.84 | **+42.73** | Yes (Flagged) |
+| `SIM-BASE` | Baseline (Zero Modification) | `None` | 40.19 | 40.19 | ** +0.00** | No (In-Bounds) |
+| `SIM-FOC-P30` | Focus Duration +30 Min | `focus_duration_hours` | 40.19 | 42.14 | ** +1.95** | No (In-Bounds) |
+| `SIM-FOC-P60` | Focus Duration +60 Min | `focus_duration_hours` | 40.19 | 44.09 | ** +3.90** | No (In-Bounds) |
+| `SIM-INT-M2` | Interruption Reduction (-2/day) | `interruption_count` | 40.19 | 43.54 | ** +3.36** | No (In-Bounds) |
+| `SIM-SLP-P60` | Sleep Duration +60 Min | `sleep_hours` | 40.19 | 43.20 | ** +3.01** | No (In-Bounds) |
+| `SIM-DEEP-SPRINT` | Deep Work Sprint (+1h Focus, -2 Int, +1h Session) | `focus_duration_hours, interruption_count, work_session_duration_hours` | 40.19 | 47.60 | ** +7.41** | No (In-Bounds) |
+| `SIM-STRESS-BUFFER` | Stress Mitigation (-1 Stress, -30m Inactivity) | `perceived_stress, inactivity_duration_hours` | 40.19 | 40.13 | ** -0.06** | No (In-Bounds) |
+| `SIM-OOD-EXTREME` | Extreme Out-of-Distribution (+8h Focus) | `focus_duration_hours, work_session_duration_hours` | 40.19 | 60.96 | **+20.77** | Yes (Flagged) |
 
 ### 4.3 Prospective Forecasting What-If Scenario
 - **Task Horizon:** Next-Day Forecast ($t \to t+1$)
 - **Scenario:** `Forecast Origin Focus +60 Min`
-- **Baseline Forecast at Origin:** **47.30** points
-- **Simulated Forecast at Origin:** **47.42** points
-- **Forecasting Prediction Delta:** **+0.12 points**
+- **Baseline Forecast at Origin:** **46.08** points
+- **Simulated Forecast at Origin:** **47.02** points
+- **Forecasting Prediction Delta:** **+0.95 points**
 
 ---
 

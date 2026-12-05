@@ -21,6 +21,7 @@ Strict Methodological & Responsible AI Safeguards:
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from enum import Enum
+import math
 from pathlib import Path
 from typing import Any, Optional, Sequence, Union
 
@@ -29,6 +30,7 @@ import pandas as pd
 import torch
 
 from app.data_pipeline.schema import COLUMN_RANGES, PREDICTOR_COLUMNS
+from app.ml.feature_aliases import normalize_simulation_modifications
 from app.services.preprocessing import BehavioralDataPreprocessor
 from app.ml.temporal import TemporalPreprocessor, ProductivityLSTM
 
@@ -50,6 +52,10 @@ class SimulationScenario:
     modifications: dict[str, float]  # Feature name -> modification value
     is_relative: bool = True         # True: delta added to baseline; False: absolute override
     description: str = ""
+
+    def __post_init__(self) -> None:
+        if isinstance(self.modifications, dict):
+            self.modifications = normalize_simulation_modifications(self.modifications)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -123,10 +129,16 @@ def validate_feature_bounds(
         if val is None or pd.isna(val):
             continue
 
+        if feat_name in ranges and isinstance(val, bool):
+            raise ValueError(f"Invalid boolean value for numeric feature '{feat_name}'.")
+
         try:
             num_val = float(val)
         except (ValueError, TypeError):
             continue
+
+        if not math.isfinite(num_val):
+            raise ValueError(f"Non-finite numeric value for '{feat_name}': {val}.")
 
         # Check physical/domain bounds
         if feat_name in ranges:
@@ -214,6 +226,34 @@ def detect_out_of_distribution(
     return is_ood, ood_warnings
 
 
+def _recalculate_coupled_features(
+    feature_values: dict[str, Any],
+    features_modified: Sequence[str],
+) -> list[str]:
+    """Recompute dependent engineered ratios when source behavioral features change."""
+    updated: list[str] = []
+
+    if "focus_duration_hours" in features_modified or "work_session_duration_hours" in features_modified:
+        foc = float(feature_values.get("focus_duration_hours", 0.0) or 0.0)
+        ses = float(feature_values.get("work_session_duration_hours", 0.0) or 0.0)
+        feature_values["work_session_utilization"] = min(1.0, max(0.0, foc / ses)) if ses > 0 else 0.0
+        updated.append("work_session_utilization")
+
+    if "tasks_completed" in features_modified or "tasks_planned" in features_modified:
+        comp = float(feature_values.get("tasks_completed", 0.0) or 0.0)
+        plan = float(feature_values.get("tasks_planned", 0.0) or 0.0)
+        feature_values["task_completion_rate"] = min(1.0, max(0.0, comp / plan)) if plan > 0 else 1.0
+        updated.append("task_completion_rate")
+
+    if "inactivity_duration_hours" in features_modified or "work_session_duration_hours" in features_modified:
+        ina = float(feature_values.get("inactivity_duration_hours", 0.0) or 0.0)
+        ses = float(feature_values.get("work_session_duration_hours", 0.0) or 0.0)
+        feature_values["inactivity_ratio"] = min(1.0, max(0.0, ina / ses)) if ses > 0 else 0.0
+        updated.append("inactivity_ratio")
+
+    return updated
+
+
 class WhatIfSimulator:
     """Simulation engine supporting both same-day retrospective and next-day forecasting models."""
 
@@ -277,6 +317,10 @@ class WhatIfSimulator:
                     f"Unknown feature '{feat_name}' in scenario modifications. "
                     f"Cannot modify unrecognized attributes."
                 )
+            if isinstance(mod_val, bool) or not isinstance(mod_val, (int, float)) or not math.isfinite(float(mod_val)):
+                raise ValueError(
+                    f"Invalid modification value for '{feat_name}': expected finite number, got {mod_val!r}."
+                )
 
             orig_val = float(base_dict.get(feat_name, 0.0) or 0.0)
             if scenario.is_relative:
@@ -288,20 +332,7 @@ class WhatIfSimulator:
             features_modified.append(feat_name)
 
         # 3. Recalculate coupled engineered features if core inputs changed
-        if "focus_duration_hours" in features_modified or "work_session_duration_hours" in features_modified:
-            foc = float(sim_dict.get("focus_duration_hours", 0.0) or 0.0)
-            ses = float(sim_dict.get("work_session_duration_hours", 0.0) or 0.0)
-            sim_dict["work_session_utilization"] = min(1.0, (foc / ses)) if ses > 0 else 0.0
-
-        if "tasks_completed" in features_modified or "tasks_planned" in features_modified:
-            comp = float(sim_dict.get("tasks_completed", 0.0) or 0.0)
-            plan = float(sim_dict.get("tasks_planned", 0.0) or 0.0)
-            sim_dict["task_completion_rate"] = min(1.0, (comp / plan)) if plan > 0 else 1.0
-
-        if "inactivity_duration_hours" in features_modified or "work_session_duration_hours" in features_modified:
-            ina = float(sim_dict.get("inactivity_duration_hours", 0.0) or 0.0)
-            ses = float(sim_dict.get("work_session_duration_hours", 0.0) or 0.0)
-            sim_dict["inactivity_ratio"] = min(1.0, (ina / ses)) if ses > 0 else 0.0
+        recalculated = _recalculate_coupled_features(sim_dict, features_modified)
 
         # 4. Validate simulated inputs
         sim_warnings = validate_feature_bounds(sim_dict)
@@ -329,12 +360,17 @@ class WhatIfSimulator:
             f"real-world intervention will cause this change."
         )
 
+        reported_keys = (
+            set(features_modified)
+            | set(recalculated)
+            | {"focus_duration_hours", "productivity_score", "work_session_duration_hours"}
+        )
         return SimulationResult(
             scenario_id=scenario.scenario_id,
             scenario_name=scenario.name,
             task_type=scenario.task_type.value,
-            baseline_input={k: round(v, 4) if isinstance(v, float) else v for k, v in base_dict.items() if k in features_modified or k in ["focus_duration_hours", "productivity_score", "work_session_duration_hours"]},
-            simulated_input={k: round(v, 4) if isinstance(v, float) else v for k, v in sim_dict.items() if k in features_modified or k in ["focus_duration_hours", "productivity_score", "work_session_duration_hours"]},
+            baseline_input={k: round(v, 4) if isinstance(v, float) else v for k, v in base_dict.items() if k in reported_keys},
+            simulated_input={k: round(v, 4) if isinstance(v, float) else v for k, v in sim_dict.items() if k in reported_keys},
             features_modified=features_modified,
             baseline_prediction=base_pred,
             simulated_prediction=sim_pred,
@@ -405,6 +441,10 @@ class WhatIfSimulator:
                     f"Unknown feature '{feat_name}' for forecasting sequence. "
                     f"Available sequence features: {list(feature_names)}"
                 )
+            if isinstance(mod_val, bool) or not isinstance(mod_val, (int, float)) or not math.isfinite(float(mod_val)):
+                raise ValueError(
+                    f"Invalid modification value for '{feat_name}': expected finite number, got {mod_val!r}."
+                )
 
             idx = feat_idx_map[feat_name]
             orig_val = float(origin_feats_base[idx])
@@ -413,6 +453,12 @@ class WhatIfSimulator:
             sim_seq[0, -1, idx] = np.float32(new_val)
             sim_dict[feat_name] = new_val
             features_modified.append(feat_name)
+
+        # Recalculate coupled engineered ratios and propagate into origin timestep of sim_seq
+        recalculated = _recalculate_coupled_features(sim_dict, features_modified)
+        for coupled_feat in recalculated:
+            if coupled_feat in feat_idx_map:
+                sim_seq[0, -1, feat_idx_map[coupled_feat]] = np.float32(sim_dict[coupled_feat])
 
         # Validate simulated origin features
         sim_warnings = validate_feature_bounds(sim_dict)
@@ -444,12 +490,13 @@ class WhatIfSimulator:
             f"real-world intervention will cause this future change."
         )
 
+        reported_keys = set(features_modified) | set(recalculated) | {"focus_duration_hours", "productivity_score"}
         return SimulationResult(
             scenario_id=scenario.scenario_id,
             scenario_name=scenario.name,
             task_type=scenario.task_type.value,
-            baseline_input={k: round(v, 4) for k, v in base_dict.items() if k in features_modified or k in ["focus_duration_hours", "productivity_score"]},
-            simulated_input={k: round(v, 4) for k, v in sim_dict.items() if k in features_modified or k in ["focus_duration_hours", "productivity_score"]},
+            baseline_input={k: round(v, 4) for k, v in base_dict.items() if k in reported_keys},
+            simulated_input={k: round(v, 4) for k, v in sim_dict.items() if k in reported_keys},
             features_modified=features_modified,
             baseline_prediction=base_pred,
             simulated_prediction=sim_pred,

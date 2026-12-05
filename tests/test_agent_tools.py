@@ -5,12 +5,27 @@ import pytest
 from app.agent.tools import (
     TOOL_REGISTRY,
     TOOL_SCHEMAS,
+    ToolExecutionContext,
     detect_behavioral_drift,
     generate_recommendations,
     get_behavioral_summary,
     predict_productivity,
     run_what_if_simulation,
 )
+from app.core.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def demo_mode_enabled_for_synthetic_tools(monkeypatch):
+    """Enable explicit development/demo mode for synthetic persona tool unit tests."""
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+    ctx = ToolExecutionContext.get_instance()
+    ctx.clear_user_telemetry()
+    yield
+    ctx.clear_user_telemetry()
+    get_settings.cache_clear()
 
 
 def test_tool_registry_and_schemas_alignment():

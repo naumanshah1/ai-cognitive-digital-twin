@@ -16,12 +16,30 @@ import type {
   ApiErrorDetail,
   AuthResponse,
   ChangePasswordRequest,
+  DailyCheckinPayload,
+  DailyCheckinStatusResponse,
   HealthResponse,
   HistoryDetailResponse,
   HistoryListResponse,
   LoginRequest,
+  PersonalPatternsResponse,
   ReadinessResponse,
   RegisterRequest,
+  SampleDataDeleteResponse,
+  SuggestionFeedbackResponse,
+  TelemetryDriftResponse,
+  TelemetryInsightsResponse,
+  TelemetryListResponse,
+  TelemetryRecommendationsResponse,
+  TelemetryRecord,
+  TelemetrySimulationBaselineResponse,
+  TelemetrySimulationRequest,
+  TelemetrySimulationResponse,
+  TelemetrySourceFilter,
+  TwinAskRequest,
+  TwinAskResponse,
+  TwinConversationListResponse,
+  UserBehaviouralAnalysisResponse,
   UserProfile,
 } from '../types/api'
 import { getStoredToken } from './auth'
@@ -167,13 +185,29 @@ export class ApiClient {
     return this.request<AdminOverviewMetrics>('/api/v1/admin/overview', {}, token)
   }
 
-  public async getAdminUsers(limit: number = 20, offset: number = 0, token?: string): Promise<AdminUserListResponse> {
+  public async getAdminUsers(
+    limit: number = 20,
+    offset: number = 0,
+    token?: string,
+    filters?: { search?: string; role?: string }
+  ): Promise<AdminUserListResponse> {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+    if (filters?.search?.trim()) params.set('search', filters.search.trim())
+    if (filters?.role?.trim() && filters.role !== 'ALL') params.set('role', filters.role.trim())
     return this.request<AdminUserListResponse>(`/api/v1/admin/users?${params.toString()}`, {}, token)
   }
 
-  public async getAdminAudit(limit: number = 20, offset: number = 0, token?: string): Promise<AdminAuditListResponse> {
+  public async getAdminAudit(
+    limit: number = 20,
+    offset: number = 0,
+    token?: string,
+    filters?: { status?: string; search?: string; start_date?: string; end_date?: string }
+  ): Promise<AdminAuditListResponse> {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+    if (filters?.status?.trim() && filters.status !== 'ALL') params.set('status', filters.status.trim())
+    if (filters?.search?.trim()) params.set('search', filters.search.trim())
+    if (filters?.start_date?.trim()) params.set('start_date', filters.start_date.trim())
+    if (filters?.end_date?.trim()) params.set('end_date', filters.end_date.trim())
     return this.request<AdminAuditListResponse>(`/api/v1/admin/audit?${params.toString()}`, {}, token)
   }
 
@@ -181,8 +215,16 @@ export class ApiClient {
     return this.request<AdminSystemDiagnostics>('/api/v1/admin/system', {}, token)
   }
 
-  public async getAdminAnalytics(token?: string): Promise<AdminAnalyticsResponse> {
-    return this.request<AdminAnalyticsResponse>('/api/v1/admin/analytics', {}, token)
+  public async getAdminAnalytics(
+    token?: string,
+    filters?: { days?: number; start_date?: string; end_date?: string }
+  ): Promise<AdminAnalyticsResponse> {
+    const params = new URLSearchParams()
+    if (filters?.days !== undefined) params.set('days', String(filters.days))
+    if (filters?.start_date?.trim()) params.set('start_date', filters.start_date.trim())
+    if (filters?.end_date?.trim()) params.set('end_date', filters.end_date.trim())
+    const qs = params.toString()
+    return this.request<AdminAnalyticsResponse>(`/api/v1/admin/analytics${qs ? `?${qs}` : ''}`, {}, token)
   }
 
   public async getAdminSecurity(token?: string): Promise<AdminSecurityResponse> {
@@ -260,6 +302,239 @@ export class ApiClient {
 
   public async getExecutionDetail(requestId: string, token?: string): Promise<HistoryDetailResponse> {
     return this.getHistoryDetail(requestId, token)
+  }
+
+  // --- Behavioural Telemetry & Daily Check-in Endpoints ---
+
+  public async getTelemetry(
+    opts: {
+      start_date?: string
+      end_date?: string
+      limit?: number
+      offset?: number
+      order?: 'asc' | 'desc'
+      source_filter?: TelemetrySourceFilter
+    } = {},
+    token?: string
+  ): Promise<TelemetryListResponse> {
+    const params = new URLSearchParams()
+    if (opts.start_date) params.set('start_date', opts.start_date)
+    if (opts.end_date) params.set('end_date', opts.end_date)
+    if (opts.limit !== undefined) params.set('limit', String(opts.limit))
+    if (opts.offset !== undefined) params.set('offset', String(opts.offset))
+    if (opts.order) params.set('order', opts.order)
+    if (opts.source_filter) params.set('source_filter', opts.source_filter)
+    const qs = params.toString()
+    return this.request<TelemetryListResponse>(`/api/v1/telemetry${qs ? `?${qs}` : ''}`, {}, token)
+  }
+
+  public async getTelemetryInsights(
+    opts: {
+      days?: number
+      start_date?: string
+      end_date?: string
+      source_filter?: TelemetrySourceFilter
+    } = {},
+    token?: string
+  ): Promise<TelemetryInsightsResponse> {
+    const params = new URLSearchParams()
+    if (opts.days !== undefined) params.set('days', String(opts.days))
+    if (opts.start_date) params.set('start_date', opts.start_date)
+    if (opts.end_date) params.set('end_date', opts.end_date)
+    if (opts.source_filter) params.set('source_filter', opts.source_filter)
+    const qs = params.toString()
+    return this.request<TelemetryInsightsResponse>(
+      `/api/v1/telemetry/insights${qs ? `?${qs}` : ''}`,
+      {},
+      token
+    )
+  }
+
+  public async getTelemetryDrift(
+    opts: {
+      reference_days?: number
+      comparison_days?: number
+      source_filter?: TelemetrySourceFilter
+    } = {},
+    token?: string
+  ): Promise<TelemetryDriftResponse> {
+    const params = new URLSearchParams()
+    if (opts.reference_days !== undefined) params.set('reference_days', String(opts.reference_days))
+    if (opts.comparison_days !== undefined) params.set('comparison_days', String(opts.comparison_days))
+    if (opts.source_filter) params.set('source_filter', opts.source_filter)
+    const qs = params.toString()
+    return this.request<TelemetryDriftResponse>(
+      `/api/v1/telemetry/drift${qs ? `?${qs}` : ''}`,
+      {},
+      token
+    )
+  }
+
+  public async getTelemetryRecommendations(
+    opts: {
+      monitoring_days?: number
+      reference_days?: number
+      source_filter?: TelemetrySourceFilter
+    } = {},
+    token?: string
+  ): Promise<TelemetryRecommendationsResponse> {
+    const params = new URLSearchParams()
+    if (opts.monitoring_days !== undefined) params.set('monitoring_days', String(opts.monitoring_days))
+    if (opts.reference_days !== undefined) params.set('reference_days', String(opts.reference_days))
+    if (opts.source_filter) params.set('source_filter', opts.source_filter)
+    const qs = params.toString()
+    return this.request<TelemetryRecommendationsResponse>(
+      `/api/v1/telemetry/recommendations${qs ? `?${qs}` : ''}`,
+      {},
+      token
+    )
+  }
+
+  public async getSimulationBaseline(
+    token?: string,
+    sourceFilter?: TelemetrySourceFilter
+  ): Promise<TelemetrySimulationBaselineResponse> {
+    const qs = sourceFilter ? `?source_filter=${encodeURIComponent(sourceFilter)}` : ''
+    return this.request<TelemetrySimulationBaselineResponse>(
+      `/api/v1/telemetry/simulation/baseline${qs}`,
+      {},
+      token
+    )
+  }
+
+  public async runSimulation(
+    payload: TelemetrySimulationRequest,
+    token?: string,
+    sourceFilter?: TelemetrySourceFilter
+  ): Promise<TelemetrySimulationResponse> {
+    const qs = sourceFilter ? `?source_filter=${encodeURIComponent(sourceFilter)}` : ''
+    return this.request<TelemetrySimulationResponse>(
+      `/api/v1/telemetry/simulate${qs}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      token
+    )
+  }
+
+  public async getTodayCheckinStatus(
+    targetDate?: string,
+    token?: string
+  ): Promise<DailyCheckinStatusResponse> {
+    const qs = targetDate ? `?target_date=${encodeURIComponent(targetDate)}` : ''
+    return this.request<DailyCheckinStatusResponse>(
+      `/api/v1/telemetry/checkin/today${qs}`,
+      {},
+      token
+    )
+  }
+
+  public async submitDailyCheckin(
+    payload: DailyCheckinPayload,
+    token?: string
+  ): Promise<TelemetryRecord> {
+    return this.request<TelemetryRecord>(
+      '/api/v1/telemetry/checkin',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      token
+    )
+  }
+
+  public async updateDailyCheckin(
+    recordDate: string,
+    payload: DailyCheckinPayload,
+    token?: string
+  ): Promise<TelemetryRecord> {
+    return this.request<TelemetryRecord>(
+      `/api/v1/telemetry/checkin/${encodeURIComponent(recordDate)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+      token
+    )
+  }
+
+  public async getPersonalPatterns(
+    sourceFilter: TelemetrySourceFilter = 'all',
+    token?: string
+  ): Promise<PersonalPatternsResponse> {
+    const qs = sourceFilter ? `?source_filter=${encodeURIComponent(sourceFilter)}` : ''
+    return this.request<PersonalPatternsResponse>(
+      `/api/v1/telemetry/patterns${qs}`,
+      {},
+      token
+    )
+  }
+
+  public async deleteSampleData(token?: string): Promise<SampleDataDeleteResponse> {
+    return this.request<SampleDataDeleteResponse>(
+      '/api/v1/telemetry/sample-data',
+      {
+        method: 'DELETE',
+      },
+      token
+    )
+  }
+
+  public async getUserBehaviouralInsights(
+    days: number = 30,
+    sourceFilter: TelemetrySourceFilter = 'all',
+    token?: string
+  ): Promise<UserBehaviouralAnalysisResponse> {
+    const params = new URLSearchParams({
+      days: String(days),
+      source_filter: sourceFilter,
+    })
+    return this.request<UserBehaviouralAnalysisResponse>(
+      `/api/v1/telemetry/behavioural-insights?${params.toString()}`,
+      {},
+      token
+    )
+  }
+
+  public async updateSuggestionStatus(
+    recommendationId: string,
+    status: 'active' | 'completed' | 'dismissed',
+    token?: string
+  ): Promise<SuggestionFeedbackResponse> {
+    return this.request<SuggestionFeedbackResponse>(
+      `/api/v1/telemetry/recommendations/${encodeURIComponent(recommendationId)}/status`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+      },
+      token
+    )
+  }
+
+  public async askYourTwin(
+    payload: TwinAskRequest,
+    token?: string
+  ): Promise<TwinAskResponse> {
+    return this.request<TwinAskResponse>(
+      '/api/v1/twin/ask',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      token
+    )
+  }
+
+  public async getTwinConversations(
+    limit: number = 15,
+    token?: string
+  ): Promise<TwinConversationListResponse> {
+    return this.request<TwinConversationListResponse>(
+      `/api/v1/twin/conversations?limit=${limit}`,
+      {},
+      token
+    )
   }
 }
 

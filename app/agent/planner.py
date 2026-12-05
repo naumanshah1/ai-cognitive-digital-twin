@@ -48,7 +48,7 @@ class DeterministicPlanner:
     def plan(request: AgentRequest) -> AgentPlan:
         """Generate deterministic tool plan using transparent keyword routing."""
         query_lower = request.query.lower()
-        user_id = request.user_id or "synthetic_0001"
+        base_args: Dict[str, Any] = {"user_id": request.user_id} if request.user_id else {}
 
         if "drift" in query_lower:
             return AgentPlan(
@@ -57,7 +57,7 @@ class DeterministicPlanner:
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="detect_behavioral_drift",
-                        arguments={"user_id": user_id, "ref_window": 14, "cmp_window": 7},
+                        arguments={**base_args, "ref_window": 14, "cmp_window": 7},
                         reason="Rule-based drift trigger",
                         expected_output="Longitudinal drift metrics",
                     )
@@ -70,7 +70,7 @@ class DeterministicPlanner:
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="generate_recommendations",
-                        arguments={"user_id": user_id},
+                        arguments=dict(base_args),
                         reason="Rule-based recommendation trigger",
                         expected_output="Prioritized recommendations",
                     )
@@ -78,13 +78,14 @@ class DeterministicPlanner:
             )
         elif "simulat" in query_lower:
             mods = request.simulation_params or {"focus_duration_hours": 1.0}
+            task = "forecasting" if ("forecast" in query_lower or "next-day" in query_lower) else "retrospective"
             return AgentPlan(
                 intent="what_if_simulation",
                 rationale="Deterministic rule: 'simulat' keyword routed to run_what_if_simulation.",
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="run_what_if_simulation",
-                        arguments={"user_id": user_id, "modifications": mods, "task_type": "retrospective"},
+                        arguments={**base_args, "modifications": mods, "task_type": task},
                         reason="Rule-based simulation trigger",
                         expected_output="Simulation prediction delta",
                     )
@@ -98,7 +99,7 @@ class DeterministicPlanner:
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="predict_productivity",
-                        arguments={"user_id": user_id, "task_type": task},
+                        arguments={**base_args, "task_type": task},
                         reason=f"Rule-based {task} prediction trigger",
                         expected_output=f"Predicted {task} score",
                     )
@@ -111,7 +112,7 @@ class DeterministicPlanner:
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="get_behavioral_summary",
-                        arguments={"user_id": user_id, "days": 14},
+                        arguments={**base_args, "days": 14},
                         reason="Rule-based telemetry summary trigger",
                         expected_output="Observational summary averages",
                     )

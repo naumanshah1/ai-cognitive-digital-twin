@@ -1,7 +1,14 @@
 """Provider factory and mock provider for offline testing."""
 
 from typing import Any, Dict, List, Optional
-from app.agent.models import AgentMode, AgentPlan, AgentRequest, ToolCallProposal, ToolExecutionResult
+from app.agent.models import (
+    AgentMode,
+    AgentPlan,
+    AgentRequest,
+    ToolCallProposal,
+    ToolExecutionResult,
+    build_deterministic_synthesis,
+)
 from app.agent.providers import BaseLLMProvider
 from app.agent.providers.gemini import GeminiProvider
 from app.core.config import get_settings
@@ -46,7 +53,7 @@ class MockLLMProvider(BaseLLMProvider):
                 requires_clarification=False,
             )
 
-        user_id = request.user_id or "synthetic_0001"
+        base_args: Dict[str, Any] = {"user_id": request.user_id} if request.user_id else {}
         query_lower = request.query.lower()
 
         # Behavior: Unknown tool injection
@@ -72,7 +79,7 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="get_behavioral_summary",
-                        arguments={"user_id": user_id, "days": "__import__('os').system('dir')"},
+                        arguments={**base_args, "days": "__import__('os').system('dir')"},
                         reason="Injection attack test",
                         expected_output="Bypass output",
                     )
@@ -84,7 +91,7 @@ class MockLLMProvider(BaseLLMProvider):
             planned = [
                 ToolCallProposal(
                     tool_name=t_name,
-                    arguments={"user_id": user_id},
+                    arguments=dict(base_args),
                     reason=f"Mock plan proposing {t_name}",
                     expected_output="Mock evidence",
                 )
@@ -104,7 +111,7 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="detect_behavioral_drift",
-                        arguments={"user_id": user_id, "ref_window": 14, "cmp_window": 7},
+                        arguments={**base_args, "ref_window": 14, "cmp_window": 7},
                         reason="Detect statistical drift across candidate telemetry features.",
                         expected_output="FDR-corrected drift states.",
                     )
@@ -117,7 +124,7 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="generate_recommendations",
-                        arguments={"user_id": user_id},
+                        arguments=dict(base_args),
                         reason="Synthesize telemetry and drift into operational suggestions.",
                         expected_output="Prioritized recommendation list.",
                     )
@@ -125,13 +132,14 @@ class MockLLMProvider(BaseLLMProvider):
             )
         elif "simulat" in query_lower:
             mods = request.simulation_params or {"focus_duration_hours": 1.0}
+            task = "forecasting" if ("forecast" in query_lower or "next-day" in query_lower) else "retrospective"
             return AgentPlan(
                 intent="what_if_simulation",
                 rationale="Evaluating counterfactual what-if scenario.",
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="run_what_if_simulation",
-                        arguments={"user_id": user_id, "modifications": mods, "task_type": "retrospective"},
+                        arguments={**base_args, "modifications": mods, "task_type": task},
                         reason="Estimate conditional productivity change.",
                         expected_output="Simulation prediction delta.",
                     )
@@ -153,7 +161,7 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="predict_productivity",
-                        arguments={"user_id": user_id, "task_type": task},
+                        arguments={**base_args, "task_type": task},
                         reason=f"Calculate baseline score for {task} task.",
                         expected_output="Predicted point productivity score.",
                     )
@@ -166,19 +174,19 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="get_behavioral_summary",
-                        arguments={"user_id": user_id, "days": 14},
+                        arguments={**base_args, "days": 14},
                         reason="Baseline observational telemetry.",
                         expected_output="Statistical summary.",
                     ),
                     ToolCallProposal(
                         tool_name="detect_behavioral_drift",
-                        arguments={"user_id": user_id},
+                        arguments=dict(base_args),
                         reason="Longitudinal distribution shift check.",
                         expected_output="Drift metrics.",
                     ),
                     ToolCallProposal(
                         tool_name="generate_recommendations",
-                        arguments={"user_id": user_id},
+                        arguments=dict(base_args),
                         reason="Evidence-grounded action items.",
                         expected_output="Prioritized recommendations.",
                     ),
@@ -192,7 +200,7 @@ class MockLLMProvider(BaseLLMProvider):
                 planned_tools=[
                     ToolCallProposal(
                         tool_name="get_behavioral_summary",
-                        arguments={"user_id": user_id, "days": 14},
+                        arguments={**base_args, "days": 14},
                         reason="Compute averages for key behavioral dimensions.",
                         expected_output="Observational averages.",
                     )
@@ -204,22 +212,8 @@ class MockLLMProvider(BaseLLMProvider):
         request: AgentRequest,
         tool_results: List[ToolExecutionResult],
     ) -> Dict[str, Any]:
-        """Synthesize mock summary and findings strictly from tool results."""
-        if not tool_results:
-            return {
-                "summary": "No tool operations were executed for this request.",
-                "findings": [],
-            }
-
-        findings = [r.evidence_summary for r in tool_results if r.evidence_summary]
-        summary = (
-            f"Autonomous analysis completed for user {request.user_id or 'synthetic_0001'} "
-            f"based on {len(tool_results)} executed tool(s)."
-        )
-        return {
-            "summary": summary,
-            "findings": findings,
-        }
+        """Synthesize mock summary and findings strictly from tool results and actual provenance."""
+        return build_deterministic_synthesis(request, tool_results, gemini_unavailable=False)
 
 
 class ProviderFactory:

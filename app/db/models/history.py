@@ -1,7 +1,7 @@
 """Agent execution history database model."""
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -54,6 +54,41 @@ class AgentExecutionRecord(Base):
     )
     error_message: Mapped[Optional[str]] = mapped_column(
         String(256), nullable=True
+    )
+
+    # Complete execution snapshot fields (nullable for backward compatibility with pre-005 records)
+    provider_mode: Mapped[Optional[str]] = mapped_column(
+        String(96), nullable=True
+    )
+    fallback_used: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True
+    )
+    findings: Mapped[Optional[List[Any]]] = mapped_column(
+        JSON, nullable=True
+    )
+    recommendations: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSON, nullable=True
+    )
+    simulation_result: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
+    verification_details: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
+    data_source: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True
+    )
+    training_data_source: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True
+    )
+    personalization_scope: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True
+    )
+    disclaimer: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
+    error_detail: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
     )
 
     created_at: Mapped[datetime] = mapped_column(

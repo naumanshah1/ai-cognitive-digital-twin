@@ -186,6 +186,7 @@ def benjamini_hochberg(p_values: Sequence[float]) -> list[float]:
         List of adjusted p-values (q-values) bounded in [0.0, 1.0].
     """
     p_arr = np.asarray(p_values, dtype=float)
+    p_arr = np.where(np.isfinite(p_arr), np.clip(p_arr, 0.0, 1.0), 1.0)
     m = len(p_arr)
     if m == 0:
         return []
@@ -297,6 +298,24 @@ def compute_population_stability_index(
     return float(np.clip(psi, 0.0, 50.0))
 
 
+def _safe_mannwhitney_pvalue(ref: np.ndarray, cmp: np.ndarray) -> float:
+    """Run two-sided Mann-Whitney U test while guarding degenerate tie/floating-point constant arrays."""
+    if len(ref) == 0 or len(cmp) == 0:
+        return 1.0
+    if np.array_equal(ref, cmp) or (
+        float(np.ptp(ref)) <= 1e-12
+        and float(np.ptp(cmp)) <= 1e-12
+        and abs(float(ref[0]) - float(cmp[0])) <= 1e-12
+    ):
+        return 1.0
+    try:
+        _, p_val = mannwhitneyu(cmp, ref, alternative="two-sided")
+        p_float = float(p_val)
+        return p_float if np.isfinite(p_float) else 1.0
+    except Exception:
+        return 1.0
+
+
 # --- Detection Functions ---
 
 def detect_feature_drift(
@@ -359,15 +378,7 @@ def detect_feature_drift(
 
     # Two-sample Mann-Whitney U test (non-parametric)
     if p_value_raw is None:
-        try:
-            # If all values are identical across both samples, p-value is 1.0
-            if np.array_equal(ref_clean, cmp_clean) or (np.var(ref_clean) == 0 and np.var(cmp_clean) == 0 and ref_clean[0] == cmp_clean[0]):
-                p_raw = 1.0
-            else:
-                stat, p_val = mannwhitneyu(cmp_clean, ref_clean, alternative="two-sided")
-                p_raw = float(p_val)
-        except Exception:
-            p_raw = 1.0
+        p_raw = _safe_mannwhitney_pvalue(ref_clean, cmp_clean)
     else:
         p_raw = p_value_raw
 
@@ -499,14 +510,7 @@ def detect_user_drift(
         feature_arrays[feat] = (ref_arr, cmp_arr)
 
         if len(ref_arr) >= config.min_reference_samples and len(cmp_arr) >= config.min_comparison_samples:
-            if np.array_equal(ref_arr, cmp_arr) or (np.var(ref_arr) == 0 and np.var(cmp_arr) == 0 and ref_arr[0] == cmp_arr[0]):
-                p_val = 1.0
-            else:
-                try:
-                    _, p = mannwhitneyu(cmp_arr, ref_arr, alternative="two-sided")
-                    p_val = float(p)
-                except Exception:
-                    p_val = 1.0
+            p_val = _safe_mannwhitney_pvalue(ref_arr, cmp_arr)
         else:
             p_val = 1.0
         raw_p_values.append(p_val)

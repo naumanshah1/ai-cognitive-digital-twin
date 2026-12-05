@@ -29,6 +29,17 @@ class AgentState(TypedDict, total=False):
     execution_trace: List[Dict[str, Any]]
 
     # Verifier and synthesis
+    data_source: str
+    training_data_source: str
+    personalization_scope: str
+    synthesized_summary: Optional[str]
+    synthesized_findings: List[str]
+    response_kind: str
+    planning_fallback_used: bool
+    planning_fallback_error: Optional[str]
+    synthesis_fallback_used: bool
+    synthesis_fallback_error: Optional[str]
+    synthesis_provider: Optional[str]
     verification_findings: Optional[Dict[str, Any]]
     execution_mode: str
     status: str

@@ -23,6 +23,16 @@ class RegisterRequest(BaseModel):
             raise ValueError("Invalid email address format")
         self.email = clean_email
 
+        if self.username is not None:
+            clean_username = self.username.strip().lower()
+            if len(clean_username) < 3 or len(clean_username) > 64:
+                raise ValueError("Username must be between 3 and 64 characters long")
+            if not re.match(r"^[a-z0-9][a-z0-9_.-]{2,63}$", clean_username):
+                raise ValueError(
+                    "Username may only contain letters, digits, '.', '-', and '_', starting with a letter or digit"
+                )
+            self.username = clean_username
+
         # Resolve display name
         resolved_name = (self.name or self.display_name or self.username or clean_email.split("@")[0]).strip()
         if len(resolved_name) < 2:
@@ -37,6 +47,7 @@ class LoginRequest(BaseModel):
 
     email: Optional[str] = Field(None, description="Account email or username")
     email_or_username: Optional[str] = Field(None, description="Alternative field for email or username")
+    raw_identifier: Optional[str] = Field(default=None, exclude=True)
     password: str = Field(..., min_length=1, description="Account password")
 
     @model_validator(mode="after")
@@ -44,7 +55,9 @@ class LoginRequest(BaseModel):
         raw = self.email or self.email_or_username
         if not raw or not raw.strip():
             raise ValueError("Email or username is required")
-        self.email = raw.strip().lower()
+        stripped = raw.strip()
+        self.raw_identifier = stripped
+        self.email = stripped.lower()
         self.email_or_username = self.email
         return self
 

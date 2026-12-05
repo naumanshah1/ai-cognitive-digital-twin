@@ -116,8 +116,14 @@ export const AdminSecurityPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-emerald-400">{data?.active_sessions_count ?? '—'}</span>
-            <div className="text-xs text-slate-500 mt-0.5">Active authorization status</div>
+            <span className="text-2xl font-bold text-emerald-400">
+              {data ? (data.active_accounts_count ?? data.active_sessions_count ?? 'N/A') : '—'}
+            </span>
+            <div className="text-xs text-slate-500 mt-0.5">
+              {data?.session_tracking_mode === 'stateless_jwt'
+                ? `Sessions: Unavailable (Stateless JWT) • ${data.revoked_tokens_count ?? 0} revoked`
+                : 'Active authorization status'}
+            </div>
           </div>
         </div>
       </div>
@@ -158,7 +164,7 @@ export const AdminSecurityPage: React.FC = () => {
           </div>
           <div>
             <h2 className="text-base font-semibold text-white">Authentication & Account Lifecycle Audit</h2>
-            <p className="text-xs text-slate-400">Recent security events captured in audit storage</p>
+            <p className="text-xs text-slate-400">Recent persisted account lifecycle records</p>
           </div>
         </div>
 
@@ -176,27 +182,40 @@ export const AdminSecurityPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {data?.recent_access_events && data.recent_access_events.length > 0 ? (
-                data.recent_access_events.map((evt, idx) => (
-                  <tr key={idx} className="hover:bg-slate-850/50 transition-colors">
-                    <td className="py-3 px-3 font-mono font-semibold text-indigo-300">{evt.event_type}</td>
-                    <td className="py-3 px-3 text-white font-medium">{evt.actor}</td>
-                    <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 text-slate-300 capitalize">
-                        {evt.role}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>{evt.status}</span>
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">
-                      {evt.timestamp ? new Date(evt.timestamp).toLocaleString() : 'Recent'}
-                    </td>
-                    <td className="py-3 px-3 text-slate-300 max-w-xs truncate">{evt.description}</td>
-                  </tr>
-                ))
+                data.recent_access_events.map((evt, idx) => {
+                  const isPositive = evt.status === 'ACTIVE' || evt.status === 'SUCCESS';
+                  return (
+                    <tr key={idx} className="hover:bg-slate-850/50 transition-colors">
+                      <td className="py-3 px-3 font-mono font-semibold text-indigo-300">{evt.event_type}</td>
+                      <td className="py-3 px-3 text-white font-medium">{evt.actor}</td>
+                      <td className="py-3 px-3">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 text-slate-300 capitalize">
+                          {evt.role}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium border ${
+                            isPositive
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          }`}
+                        >
+                          {isPositive ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <AlertTriangle className="w-3 h-3" />
+                          )}
+                          <span>{evt.status}</span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-slate-400 font-mono text-[11px]">
+                        {evt.timestamp ? new Date(evt.timestamp).toLocaleString() : 'N/A'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-300 max-w-xs truncate">{evt.description}</td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-500">

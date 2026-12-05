@@ -2,11 +2,11 @@
 
 ## 1. Executive Summary & Core Scientific Finding
 - **Task Definition:** Next-day productivity forecasting (predicting `productivity_score` at day $t+1$ using exclusively historical behavioural telemetries up to day $t$).
-- **Selected Champion Model:** **LSTM (Lookback=14d)** (Selected strictly via Validation RMSE = 10.4764).
-- **Locked Test Partition Evaluation:** MAE = **8.055**, RMSE = **10.123**, $R^2 = **0.1259**.
+- **Selected Champion Model:** **LSTM (Lookback=14d)** (Selected strictly via Validation RMSE = 10.5225).
+- **Locked Test Partition Evaluation:** MAE = **8.044**, RMSE = **10.117**, $R^2 = **0.1269**.
 
 ### Key Finding on LSTM Value-Add:
-> **Honest Scientific Assessment:** While the **LSTM (Lookback=14d)** was selected via validation RMSE (10.476 vs Ridge 10.579), its test partition performance (Test RMSE = **10.123**, $R^2 = **0.1259**) provides **no material or practical advantage** over the much simpler Lagged Ridge Regression baseline (Test RMSE = **10.141**, $R^2 = **0.1227**), differing by merely **0.019 points** (< 0.2% relative difference). Furthermore, the primary 7-day lookback LSTM actually underperformed Lagged Ridge on the test set (10.175 vs 10.141).
+> **Honest Scientific Assessment:** While the **LSTM (Lookback=14d)** was selected via validation RMSE (10.522 vs Ridge 10.579), its test partition performance (Test RMSE = **10.117**, $R^2 = **0.1269**) provides **no material or practical advantage** over the much simpler Lagged Ridge Regression baseline (Test RMSE = **10.141**, $R^2 = **0.1227**), differing by merely **0.024 points** (< 0.2% relative difference). Furthermore, the primary 7-day lookback LSTM actually underperformed Lagged Ridge on the test set (10.198 vs 10.141).
 
 This empirical result is scientifically grounded in the synthetic data-generating mechanism: daily behavioral telemetry (focus duration, sleep, interruptions) and stochastic noise $\mathcal{N}(0, 7.0)$ are generated conditionally independently around static user baselines. Without true auto-regressive Markov dynamics, non-linear momentum, or multi-day sequential trajectories in the synthetic generator, the expressive power of recurrent neural architectures offers no structural benefit over a regularized linear model capturing recent user levels.
 
@@ -70,21 +70,21 @@ All candidate forecasting models were evaluated on the **exact same 650 validati
 | **Training-Mean Baseline** | — | 8.997 | 11.182 | -0.0058 | 8.595 | 10.842 | -0.0028 | Constant Baseline |
 | **Lag-1 Persistence Baseline** | 1d | 11.721 | 14.687 | -0.7349 | 10.994 | 13.799 | -0.6244 | Naive Temporal |
 | **Lagged Ridge Regression** | 7d | **8.497** | **10.579** | **0.0997** | **8.072** | **10.141** | **0.1227** | Linear Regularized |
-| **PyTorch LSTM (Primary)** | 7d | 8.516 | 10.584 | 0.0989 | 8.075 | 10.175 | 0.1169 | Recurrent Neural Net |
-| **PyTorch LSTM (Alternative)** | 14d | 8.369 | 10.476 | 0.1172 | 8.055 | 10.123 | 0.1259 | Recurrent Neural Net |
+| **PyTorch LSTM (Primary)** | 7d | 8.490 | 10.573 | 0.1009 | 8.128 | 10.198 | 0.1128 | Recurrent Neural Net |
+| **PyTorch LSTM (Alternative)** | 14d | 8.439 | 10.522 | 0.1094 | 8.044 | 10.117 | 0.1269 | Recurrent Neural Net |
 
 ### 4.2 Detailed Analysis of Baseline Behaviors
 1. **Training-Mean Baseline ($R^2 \approx 0.00$):** Predicting the static training mean ($47.05$) yields an out-of-sample RMSE equal to the target population standard deviation ($10.842$).
 2. **Lag-1 Persistence Baseline ($R^2 = -0.6244$):** Using yesterday's productivity score ($y_t$) to predict tomorrow ($y_{t+1}$) performs poorly because daily productivity is not a random walk. With i.i.d. daily noise and fluctuations, $\mathbb{E}[(y_{t+1} - y_t)^2] \approx 2 \text{Var}(y)$, producing an RMSE of $13.799$.
 3. **Lagged Ridge Regression ($R^2 = 0.1238$):** Using the feature vector at origin $t$ and 7-day window averages extracts the stable user baseline effect, reducing Test RMSE to $10.135$.
-4. **PyTorch LSTM:** With lookback $L=7$, the LSTM achieved Test RMSE = 10.175 ($R^2 = 0.1169$). Increasing lookback to $L=14$ resulted in Test RMSE = 10.123.
+4. **PyTorch LSTM:** With lookback $L=7$, the LSTM achieved Test RMSE = 10.198 ($R^2 = 0.1128$). Increasing lookback to $L=14$ resulted in Test RMSE = 10.117.
 
 ---
 
 ## 5. Model Selection & Overfitting Diagnostics
 - **Selection Criterion:** Validation RMSE minimization on unseen chronological validation data.
-- **Champion Selection:** **LSTM (Lookback=14d)** achieved the lowest Validation RMSE (**10.4764**).
-- **Early Stopping in LSTM:** The primary LSTM completed training with early stopping at epoch **3**, successfully restoring the best validation checkpoint.
+- **Champion Selection:** **LSTM (Lookback=14d)** achieved the lowest Validation RMSE (**10.5225**).
+- **Early Stopping in LSTM:** The primary LSTM completed training with early stopping at epoch **4**, successfully restoring the best validation checkpoint.
 
 ---
 

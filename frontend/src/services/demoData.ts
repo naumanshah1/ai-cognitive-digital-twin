@@ -408,7 +408,7 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
         provider: 'Gemini 2.5 Flash',
         createdAt: '2026-10-21T14:30:00Z',
         summary:
-          'Baseline focus is highly stable at 5.8 hrs/day. Kolmogorov-Smirnov test yielded p=0.74, indicating absence of covariate shift.',
+          'Baseline focus is highly stable at 5.8 hrs/day. Mann-Whitney U (BH-FDR) check yielded p=0.74, indicating absence of covariate shift.',
         findingsCount: 3,
         recommendationsCount: 2,
         toolsCalled: [
@@ -571,7 +571,7 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
       fdrQValue: 0.016,
       psiScore: 0.32,
       summary:
-        'Statistically significant increase in Meeting Load (p=0.008, +48% vs baseline) detected by Kolmogorov-Smirnov test.',
+        'Statistically significant increase in Meeting Load (p=0.008, +48% vs baseline) detected by Mann-Whitney U (BH-FDR) analysis.',
       featureComparison: [
         {
           feature: 'Meeting Duration',
@@ -791,7 +791,7 @@ export const DEMO_PERSONAS: Record<string, DemoPersona> = {
       fdrQValue: 0.92,
       psiScore: 0.02,
       summary:
-        'All evaluated features demonstrate exceptional distribution stability. Kolmogorov-Smirnov p=0.88.',
+        'All evaluated features demonstrate exceptional distribution stability (Mann-Whitney U p=0.88).',
       featureComparison: [
         {
           feature: 'Focus Duration',

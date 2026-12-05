@@ -57,6 +57,7 @@ from app.ml.simulation import (
 from app.ml.temporal import (
     ProductivityLSTM,
     TemporalPreprocessor,
+    build_seeded_lstm,
     build_temporal_sequences,
     train_lstm_forecaster,
 )
@@ -221,7 +222,13 @@ def run_milestone7_experiments(
     temporal_prep = TemporalPreprocessor(scale_target=True)
     temporal_prep.fit(train_raw, feature_names=feature_cols, target_col="productivity_score")
 
-    lstm_model = ProductivityLSTM(input_dim=len(feature_cols), hidden_dim=32, num_layers=1, dropout=0.1)
+    lstm_model = build_seeded_lstm(
+        input_dim=len(feature_cols),
+        hidden_dim=32,
+        num_layers=1,
+        dropout=0.1,
+        seed=seed,
+    )
     trained_lstm, _, _ = train_lstm_forecaster(
         model=lstm_model,
         train_data=seqs["train"],

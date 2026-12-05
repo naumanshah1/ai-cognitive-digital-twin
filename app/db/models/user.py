@@ -2,13 +2,14 @@
 
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, List, Optional
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.db.models.history import AgentExecutionRecord
+    from app.db.models.telemetry import BehavioralTelemetryRecord
 
 
 class User(Base):
@@ -36,6 +37,11 @@ class User(Base):
         String(128), nullable=True, index=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -50,6 +56,11 @@ class User(Base):
 
     execution_records: Mapped[List["AgentExecutionRecord"]] = relationship(
         "AgentExecutionRecord",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    telemetry_records: Mapped[List["BehavioralTelemetryRecord"]] = relationship(
+        "BehavioralTelemetryRecord",
         back_populates="user",
         cascade="all, delete-orphan",
     )

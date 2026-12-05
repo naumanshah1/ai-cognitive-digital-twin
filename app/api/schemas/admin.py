@@ -30,23 +30,28 @@ class AdminOverviewMetrics(BaseModel):
 
     total_users: int = Field(..., description="Total registered user accounts")
     active_users: int = Field(..., description="Active user accounts")
+    inactive_users: int = Field(0, description="Inactive user accounts")
     total_executions: int = Field(..., description="Total agent inquiries executed")
     completed_executions: int = Field(..., description="Total successful executions")
     failed_executions: int = Field(..., description="Total failed or rejected executions")
-    database_status: str = Field(..., description="PostgreSQL operational state")
+    success_rate_percent: Optional[float] = Field(None, description="Observed completion percentage, null when zero executions")
+    database_status: str = Field(..., description="Database connectivity state (ready or unreachable)")
     database_latency_ms: Optional[float] = Field(None, description="Database ping latency in ms")
-    ml_models_status: str = Field(..., description="Cognitive models operational state")
+    ml_models_status: str = Field(..., description="Cognitive models runtime state (ready, standby, degraded, unavailable)")
+    ml_models_initialized: bool = Field(False, description="Whether in-process ML runtime models are initialized")
     recent_executions: List[HistoryItem] = Field(default_factory=list, description="Latest system-wide audit records")
 
 
 class AdminSystemDiagnostics(BaseModel):
     """Internal technical infrastructure diagnostics."""
 
+    status: str = "healthy"
     app_name: str
     environment: str
     version: str
     database: Dict[str, Any]
     models: Dict[str, Any]
+    cognitive_engine: Dict[str, Any] = Field(default_factory=dict)
     rate_limiting: Dict[str, Any]
     security: Dict[str, Any]
 
@@ -56,16 +61,26 @@ class AdminAnalyticsResponse(BaseModel):
 
     total_executions: int
     completed_executions: int
+    partial_executions: int = 0
     failed_executions: int
-    success_rate_percent: float
-    avg_latency_ms: float
-    p50_latency_ms: float
-    p95_latency_ms: float
+    success_rate_percent: Optional[float] = None
+    avg_latency_ms: Optional[float] = None
+    p50_latency_ms: Optional[float] = None
+    p95_latency_ms: Optional[float] = None
     provider_distribution: Dict[str, int]
     tool_usage: Dict[str, int]
     execution_timeline: List[Dict[str, Any]]
-    benchmark_baseline_productivity: float = 72.4
-    benchmark_baseline_focus_hours: float = 5.2
+    telemetry_records_count: int = 0
+    user_reported_records_count: int = 0
+    synthetic_demo_records_count: int = 0
+    active_checkin_users_count: int = 0
+    simulation_executions_count: int = 0
+    fallback_executions_count: int = 0
+    recent_checkins_by_day: List[Dict[str, Any]] = Field(default_factory=list)
+    benchmark_baseline_productivity: Optional[float] = None
+    benchmark_baseline_focus_hours: Optional[float] = None
+    days_filter: Optional[int] = None
+    ml_evaluation: Optional[Dict[str, Any]] = None
 
 
 class AdminSecurityResponse(BaseModel):
@@ -74,7 +89,10 @@ class AdminSecurityResponse(BaseModel):
     total_registered_users: int
     admin_accounts_count: int
     regular_accounts_count: int
-    active_sessions_count: int
+    active_accounts_count: Optional[int] = None
+    active_sessions_count: Optional[int] = None
+    session_tracking_mode: str = "stateless_jwt"
+    revoked_tokens_count: int = 0
     security_posture: Dict[str, Any]
     recent_access_events: List[Dict[str, Any]]
 

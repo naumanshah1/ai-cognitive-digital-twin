@@ -1,16 +1,16 @@
 # Regression-Based Productivity Prediction — Research Report
 
 ## 1. Research Objectives, Problem Formulation, & Temporal Framing
-The objective of Milestone 4 is to develop, rigorously evaluate, and interpret supervised regression models
-that predict individual daily productivity (`productivity_score` $\in [0, 100]$) from strictly permissible
+The objective of Milestone 4 is to develop, rigorously evaluate, and interpret supervised regression models 
+that predict individual daily productivity (`productivity_score` $\in [0, 100]$) from strictly permissible 
 behavioural telemetries without target leakage or future-information corruption.
 
 ### Operational Temporal Framing (Retrospective Daily Assessment):
-- **Estimation Mode:** The task is formulated as **end-of-day retrospective productivity estimation / daily diagnostic assessment**.
-  At the close of day $t$, daily telemetry logs (such as night sleep hours, daytime focus duration, interruptions, and task difficulty)
+- **Estimation Mode:** The task is formulated as **end-of-day retrospective productivity estimation / daily diagnostic assessment**. 
+  At the close of day $t$, daily telemetry logs (such as night sleep hours, daytime focus duration, interruptions, and task difficulty) 
   are finalized, and the model estimates the unobserved cognitive productivity score for that completed day.
-- **Forecasting Distinction:** This task differs fundamentally from pre-day prognostic forecasting (predicting tomorrow's productivity
-  before daytime activities occur). Future prognostic sequence modeling using strictly historical lags ($t-1, t-2, \dots$)
+- **Forecasting Distinction:** This task differs fundamentally from pre-day prognostic forecasting (predicting tomorrow's productivity 
+  before daytime activities occur). Future prognostic sequence modeling using strictly historical lags ($t-1, t-2, \dots$) 
   is scheduled for subsequent milestones.
 
 ### Key Methodological Safeguards:
@@ -33,21 +33,21 @@ productivity_score = clip(latent_score, 0.0, 100.0)
 ```
 
 #### Critical Audit of Theoretical vs. Empirical Error Floor:
-1. **Latent Additive Noise ($\\sigma = 7.0$):** The stochastic component $\\mathcal{N}(0, \\sigma=7.0)$ represents the asymptotic
+1. **Latent Additive Noise ($\\sigma = 7.0$):** The stochastic component $\\mathcal{N}(0, \\sigma=7.0)$ represents the asymptotic 
    standard deviation of irreducible Gaussian noise in the unclipped linear regime.
-2. **Clipping Boundary Analysis:** The function applies bounds $[0.0, 100.0]$. Truncation or censoring can alter variance
-   (and even compress tail error below $\sigma$). However, an audit of the generated 4,500 records confirms that
-   observed `productivity_score` values strictly span $[7.60, 86.71]$. Because no observation reached $0.0$ or $100.0$,
+2. **Clipping Boundary Analysis:** The function applies bounds $[0.0, 100.0]$. Truncation or censoring can alter variance 
+   (and even compress tail error below $\sigma$). However, an audit of the generated 4,500 records confirms that 
+   observed `productivity_score` values strictly span $[7.60, 86.71]$. Because no observation reached $0.0$ or $100.0$, 
    **clipping remained entirely inactive** in this dataset realization.
-3. **Unobserved Latent Variable Variance:** The generator includes a user-level latent term $3.0 \times \text{user\_consistency}$,
-   where $\text{user\_consistency} \sim \text{Uniform}(0.75, 1.0)$. Because user identity is excluded from predictors to
+3. **Unobserved Latent Variable Variance:** The generator includes a user-level latent term $3.0 \times \text{user\_consistency}$, 
+   where $\text{user\_consistency} \sim \text{Uniform}(0.75, 1.0)$. Because user identity is excluded from predictors to 
    prevent overfitting, this introduces minor unobserved user intercept variance ($\sigma_u \approx 0.22$ points).
-4. **Finite-Sample Realization on Test Partition ($N=700$):** On the finite test set of 700 observations, the empirical sample
+4. **Finite-Sample Realization on Test Partition ($N=700$):** On the finite test set of 700 observations, the empirical sample 
    standard deviation of the realized Gaussian noise draws is $s = 6.962$ and the empirical noise root-mean-square is **6.957** points.
-5. **Oracle Model Benchmark:** A theoretical Oracle predictor (possessing exact knowledge of all generative slopes and mean consistency)
+5. **Oracle Model Benchmark:** A theoretical Oracle predictor (possessing exact knowledge of all generative slopes and mean consistency) 
    evaluated on the test partition achieves **RMSE = 6.956** ($R^2 = 0.5872$).
-6. **Conclusion:** Describing $\text{RMSE} = 7.0$ as a universal mathematical lower bound for arbitrary clipped targets is mathematically unproven;
-   rather, $\sigma = 7.0$ is the asymptotic standard deviation of the additive stochastic component. The observed Test RMSE of **6.965**
+6. **Conclusion:** Describing $\text{RMSE} = 7.0$ as a universal mathematical lower bound for arbitrary clipped targets is mathematically unproven; 
+   rather, $\sigma = 7.0$ is the asymptotic standard deviation of the additive stochastic component. The observed Test RMSE of **6.965** 
    from our Linear Regression champion approaches within $0.009$ points of the empirical Oracle benchmark.
 
 ### 2.2 Chronological Partition Boundaries
@@ -103,8 +103,8 @@ productivity_score = clip(latent_score, 0.0, 100.0)
 ---
 
 ## 5. Model Interpretability, Coefficients, & Multicollinearity Audit
-Standardized regression coefficients ($\beta_j$) reflect the change in productivity score per one standard deviation change in the predictor.
-To evaluate physical alignment with the underlying generative formula, coefficients must be unstandardized via $b_j = \beta_j / \sigma_j$,
+Standardized regression coefficients ($\beta_j$) reflect the change in productivity score per one standard deviation change in the predictor. 
+To evaluate physical alignment with the underlying generative formula, coefficients must be unstandardized via $b_j = \beta_j / \sigma_j$, 
 where $\sigma_j$ is the training-set standard deviation of predictor $j$.
 
 ### 5.1 Standardized vs. Unstandardized Physical Slopes
@@ -135,16 +135,16 @@ When an isolated Ordinary Least Squares (OLS) model is fitted exclusively on the
 - `task_difficulty_avg`: **-2.0589** (True: -2.00)
 - Intercept: **18.8636** (True theoretical intercept with mean consistency 0.875: **17.625**)
 
-> **Important Causal Disclaimer:** Standardized regression coefficients and unstandardized slopes indicate statistical associations
-> under the observed joint distribution and multicollinearity structure. They do **not** establish causal mechanisms or guarantee
+> **Important Causal Disclaimer:** Standardized regression coefficients and unstandardized slopes indicate statistical associations 
+> under the observed joint distribution and multicollinearity structure. They do **not** establish causal mechanisms or guarantee 
 > that intervening on a feature in isolation will yield the indicated change in cognitive productivity.
 
 ---
 
 ## 6. Responsible AI & Research Limitations
-1. **Synthetic Nature of Evidence:** All experimental conclusions are derived from synthetic simulated telemetries.
+1. **Synthetic Nature of Evidence:** All experimental conclusions are derived from synthetic simulated telemetries. 
 Performance demonstrates pipeline functionality and mathematical rule recovery, **not** real-world human predictive validity.
-2. **No Clinical or Capability Judgment:** Predicted productivity scores reflect statistical estimates of proxy activity levels.
+2. **No Clinical or Capability Judgment:** Predicted productivity scores reflect statistical estimates of proxy activity levels. 
 They must never be used to judge personal capability, intelligence, or worth, nor used for clinical diagnosis of burnout or cognitive impairment.
-3. **Generalization Boundaries:** The chronological split evaluates forecasting future timeframes for the **same 50 simulated users**.
+3. **Generalization Boundaries:** The chronological split evaluates forecasting future timeframes for the **same 50 simulated users**. 
 Generalization to completely unseen external users has not been demonstrated and requires separate cross-user benchmarking.

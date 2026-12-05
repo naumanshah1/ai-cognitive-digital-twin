@@ -1,7 +1,19 @@
 """Unit tests for tool execution engine with error containment and telemetry."""
 
+import pytest
+
 from app.agent.executor import ToolExecutor
 from app.agent.models import ToolCallProposal, ToolExecutionStatus
+from app.core.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def demo_mode_enabled_for_executor(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ALLOW_DEV_TOKENS", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_tool_executor_successful_run():

@@ -1,6 +1,7 @@
 """Unit tests for Milestone 5 temporal dataset construction, forecasting baselines, and PyTorch LSTM."""
 
 from datetime import datetime
+import random
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,6 +14,7 @@ from app.ml.temporal import (
     PyTorchTemporalDataset,
     TemporalPreprocessor,
     TemporalSequenceData,
+    build_seeded_lstm,
     build_temporal_sequences,
     evaluate_forecasting_baselines,
     load_temporal_model,
@@ -353,3 +355,72 @@ def test_temporal_model_serialization_and_reload(tmp_path, sequence_feature_cols
     p1 = predict_lstm(model, seq_data, prep)
     p2 = predict_lstm(loaded_model, seq_data, loaded_prep)
     assert np.allclose(p1, p2, atol=1e-5)
+
+
+def test_lstm_deterministic_training_and_rng_isolation(small_synthetic_df, sequence_feature_cols):
+    """Verify repeated LSTM init/training is identical and does not leak global RNG state."""
+    seqs = build_temporal_sequences(
+        df=small_synthetic_df,
+        feature_cols=sequence_feature_cols,
+        lookback=5,
+        val_start_date="2026-01-16",
+        val_end_date="2026-01-20",
+        test_start_date="2026-01-21",
+        test_end_date="2026-01-25",
+    )
+    prep = TemporalPreprocessor(scale_target=True).fit(small_synthetic_df, sequence_feature_cols)
+
+    # Establish known caller RNG baseline to verify no global RNG mutation leaks out
+    random.seed(777)
+    np.random.seed(777)
+    torch.manual_seed(777)
+    expected_py = random.random()
+    expected_np = float(np.random.rand())
+    expected_torch = float(torch.rand(1).item())
+
+    random.seed(777)
+    np.random.seed(777)
+    torch.manual_seed(777)
+    prev_det = torch.are_deterministic_algorithms_enabled()
+
+    m1 = build_seeded_lstm(input_dim=len(sequence_feature_cols), hidden_dim=16, seed=42)
+    m1, hist1, epoch1 = train_lstm_forecaster(
+        model=m1,
+        train_data=seqs["train"],
+        val_data=seqs["val"],
+        preprocessor=prep,
+        epochs=6,
+        lr=0.01,
+        patience=4,
+        seed=42,
+    )
+
+    assert random.random() == expected_py
+    assert float(np.random.rand()) == expected_np
+    assert float(torch.rand(1).item()) == expected_torch
+    assert torch.are_deterministic_algorithms_enabled() == prev_det
+
+    # Consume random draws before run 2 to confirm independence from prior global RNG state
+    _ = torch.randn(50)
+    _ = np.random.randn(50)
+
+    m2 = build_seeded_lstm(input_dim=len(sequence_feature_cols), hidden_dim=16, seed=42)
+    m2, hist2, epoch2 = train_lstm_forecaster(
+        model=m2,
+        train_data=seqs["train"],
+        val_data=seqs["val"],
+        preprocessor=prep,
+        epochs=6,
+        lr=0.01,
+        patience=4,
+        seed=42,
+    )
+
+    assert epoch1 == epoch2
+    assert hist1 == hist2
+    for p1_t, p2_t in zip(m1.state_dict().values(), m2.state_dict().values()):
+        assert torch.equal(p1_t, p2_t)
+    assert np.array_equal(
+        predict_lstm(m1, seqs["test"], prep),
+        predict_lstm(m2, seqs["test"], prep),
+    )

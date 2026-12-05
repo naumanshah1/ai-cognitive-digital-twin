@@ -2,7 +2,7 @@
 
 import time
 from typing import Generator, Optional, Tuple
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -12,21 +12,38 @@ _engine: Optional[Engine] = None
 _session_factory: Optional[sessionmaker] = None
 
 
+def _enable_sqlite_foreign_keys(engine: Engine) -> None:
+    """Enforce SQLite foreign key constraints cleanly on every connection."""
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
 def create_app_engine(database_url: Optional[str] = None) -> Engine:
     """Create and configure a SQLAlchemy engine with connection pooling."""
     settings = get_settings()
     url = database_url or settings.database_url
 
+    if database_url is None and not settings.is_development_env and url.strip().lower().startswith("sqlite"):
+        raise RuntimeError(
+            f"SQLite DATABASE_URL is prohibited in APP_ENV='{settings.app_env}'. Configure PostgreSQL explicitly."
+        )
+
     if url.startswith("sqlite"):
         is_memory = ":memory:" in url
-        connect_args = {"check_same_thread": False}
+        connect_args = {"check_same_thread": False, "timeout": 30}
         if is_memory:
-            return create_engine(
+            engine = create_engine(
                 url,
                 connect_args=connect_args,
                 poolclass=StaticPool,
             )
-        return create_engine(url, connect_args=connect_args)
+        else:
+            engine = create_engine(url, connect_args=connect_args)
+        _enable_sqlite_foreign_keys(engine)
+        return engine
 
     return create_engine(
         url,

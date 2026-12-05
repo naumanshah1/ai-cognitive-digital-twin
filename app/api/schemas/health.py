@@ -18,6 +18,7 @@ class ReadinessComponent(BaseModel):
     status: str = Field(..., description="State of component: ready, degraded, or unreachable")
     latency_ms: Optional[float] = Field(None, description="Check probe latency in milliseconds")
     message: Optional[str] = Field(None, description="Safe status message")
+    dialect: Optional[str] = Field(None, description="Safe active backend dialect label when connected")
 
 
 class ReadinessResponse(BaseModel):

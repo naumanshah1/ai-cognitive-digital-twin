@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Menu, LogOut, Shield } from 'lucide-react';
+import { Menu, LogOut, CheckSquare, Sliders, MessageSquare } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 interface UserHeaderProps {
@@ -8,60 +8,66 @@ interface UserHeaderProps {
 }
 
 export const UserHeader: React.FC<UserHeaderProps> = ({ onOpenMobile }) => {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
+
+  const todayFormatted = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  }).format(new Date());
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between shadow-xs">
+    <header className="sticky top-0 z-30 h-18 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E6DFD3] px-4 sm:px-6 lg:px-10 flex items-center justify-between">
       <div className="flex items-center space-x-3">
         <button
           type="button"
           onClick={onOpenMobile}
-          className="p-2 -ml-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 lg:hidden focus:outline-none"
-          aria-label="Open mobile navigation"
+          className="p-2 -ml-2 rounded-lg text-[#4E5661] hover:text-[#141C24] hover:bg-[#F6F2EA] lg:hidden focus:outline-none"
+          aria-label="Open navigation menu"
         >
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
-        <div className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-          Personal Behavioural Twin Workspace
+        <div className="hidden sm:block">
+          <p className="text-xs font-medium tracking-wide uppercase text-[#727983]">{todayFormatted}</p>
         </div>
       </div>
 
-      <div className="flex items-center space-x-3 sm:space-x-4">
-        {/* Admin Switcher if role is admin */}
-        {isAdmin && (
-          <Link
-            to="/admin"
-            className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition-colors"
-          >
-            <Shield className="w-3.5 h-3.5 mr-1.5" />
-            Admin Console
-          </Link>
-        )}
+      <div className="flex items-center space-x-2.5">
+        <Link
+          to="/app/what-if"
+          className="hidden md:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#141C24] bg-white border border-[#E6DFD3] hover:bg-[#F6F2EA] transition-colors"
+        >
+          <Sliders className="w-3.5 h-3.5 text-[#0D5C54]" aria-hidden="true" />
+          <span>What If?</span>
+        </Link>
 
-        {/* Current User Pill */}
-        <div className="flex items-center space-x-2 pl-3 border-l border-slate-200 dark:border-slate-800">
-          <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs">
-            {(user?.display_name || user?.username || 'U')[0].toUpperCase()}
-          </div>
-          <div className="hidden md:block text-left text-xs">
-            <span className="font-semibold text-slate-800 dark:text-slate-200 block leading-tight">
-              {user?.display_name || user?.username}
-            </span>
-            <span className="text-[10px] text-slate-400 block leading-tight">
-              {user?.email || 'Authenticated User'}
-            </span>
-          </div>
-        </div>
+        <Link
+          to="/app/ask"
+          className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#141C24] bg-white border border-[#E6DFD3] hover:bg-[#F6F2EA] transition-colors"
+        >
+          <MessageSquare className="w-3.5 h-3.5 text-[#B4833E]" aria-hidden="true" />
+          <span>Ask Twin</span>
+        </Link>
 
-        {/* Sign Out */}
+        <Link
+          to="/app/checkin"
+          className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#0D5C54] text-white hover:bg-[#094740] transition-colors shadow-2xs"
+        >
+          <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Daily Check-in</span>
+        </Link>
+
+        <span className="hidden xl:inline-block text-xs font-medium text-[#4E5661] px-2">
+          {user?.display_name || user?.username}
+        </span>
+
         <button
           type="button"
           onClick={logout}
-          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-          title="Sign out of personal workspace"
+          className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#4E5661] hover:text-[#141C24] px-3 py-1.5 rounded-lg border border-[#E6DFD3] bg-white hover:bg-[#F6F2EA] transition-colors"
         >
-          <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Sign Out</span>
+          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Sign out</span>
         </button>
       </div>
     </header>

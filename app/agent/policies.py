@@ -1,5 +1,6 @@
 """Security, authorization, and responsible AI safety policies for Milestone 8 agent."""
 
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -64,11 +65,11 @@ def validate_tool_name(tool_name: str) -> bool:
 
 def validate_user_scope(requested_user_id: Optional[str], target_user_id: Optional[str]) -> Tuple[bool, Optional[str]]:
     """Enforce authorization boundaries to prevent cross-user data access."""
-    if not target_user_id:
+    if not target_user_id or not isinstance(target_user_id, str):
         return False, "Target user_id is missing."
 
-    # Check format: synthetic_XXXX, synthetic_user_XX, or usr_XX
-    if not re.match(r"^(synthetic_\d{4}|synthetic_user_\w+|synthetic_\d+|usr_\w+)$", target_user_id):
+    # Allow safe alphanumeric/identifier characters (e.g. usr_*, UUIDs, synthetic_0001)
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$", target_user_id):
         return False, f"Invalid target user format: {target_user_id}."
 
     # If the request scoped an authorized user, ensure target matches
@@ -115,29 +116,40 @@ def validate_tool_arguments(tool_name: str, arguments: Dict[str, Any], requested
 
     if tool_name == "get_behavioral_summary":
         days = arguments.get("days", 14)
-        if not isinstance(days, (int, float)) or days < 1 or days > 365:
+        if isinstance(days, bool) or not isinstance(days, (int, float)) or not math.isfinite(float(days)) or days < 1 or days > 365:
             return False, f"Argument 'days' must be between 1 and 365 (received {days})."
 
     elif tool_name == "detect_behavioral_drift":
         ref_w = arguments.get("ref_window", 14)
         cmp_w = arguments.get("cmp_window", 7)
-        if not isinstance(ref_w, int) or ref_w < 7:
+        if isinstance(ref_w, bool) or not isinstance(ref_w, int) or ref_w < 7:
             return False, f"ref_window must be an integer >= 7 (received {ref_w})."
-        if not isinstance(cmp_w, int) or cmp_w < 3:
+        if isinstance(cmp_w, bool) or not isinstance(cmp_w, int) or cmp_w < 3:
             return False, f"cmp_window must be an integer >= 3 (received {cmp_w})."
 
     elif tool_name == "run_what_if_simulation":
         mods = arguments.get("modifications")
         if not isinstance(mods, dict) or len(mods) == 0:
             return False, "modifications must be a non-empty dictionary of feature perturbations."
+        for k, v in mods.items():
+            if not isinstance(k, str) or not k.strip():
+                return False, "All modification feature keys must be non-empty strings."
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+                return False, f"Modification value for '{k}' must be a finite number (received {v!r})."
         task_type = arguments.get("task_type", "retrospective")
         if task_type not in ["retrospective", "forecasting"]:
             return False, f"task_type must be 'retrospective' or 'forecasting' (received '{task_type}')."
+        param_mode = arguments.get("parameter_mode", "relative")
+        if param_mode not in ["relative", "absolute"]:
+            return False, f"parameter_mode must be 'relative' or 'absolute' (received '{param_mode}')."
 
     elif tool_name == "predict_productivity":
         task_type = arguments.get("task_type", "retrospective")
         if task_type not in ["retrospective", "forecasting"]:
             return False, f"task_type must be 'retrospective' or 'forecasting' (received '{task_type}')."
+        param_mode = arguments.get("parameter_mode", "relative")
+        if param_mode not in ["relative", "absolute"]:
+            return False, f"parameter_mode must be 'relative' or 'absolute' (received '{param_mode}')."
 
     return True, None
 

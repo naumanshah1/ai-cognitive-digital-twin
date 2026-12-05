@@ -2,11 +2,13 @@
 
 ## Dataset Version & Metadata
 - **Schema Version:** `0.1.0`
-- **Initial Source:** Synthetic Behavioural Simulation (`app.services.synthetic_data`)
+- **Offline Training Source:** Synthetic Behavioural Simulation (`app.services.synthetic_data`, `50` users × `90` days, `seed=42`)
+- **Live Persisted Source:** User-scoped observations stored in `behavioral_telemetry` via `/api/v1/telemetry` endpoints
+- **Frontend Demo Source:** Client-side deterministic persona trajectories (`frontend/src/services/demoData.ts`, explicit opt-in only)
 - **Record Granularity:** One user-day per row
 - **Temporal Granularity:** Daily
 - **Default Random Seed:** `42`
-- **Intended Use:** Data pipeline verification, leakage auditing, baseline benchmarking, and controlled synthetic experiments.
+- **Intended Use:** Data pipeline verification, leakage auditing, offline synthetic benchmarking, and isolated real-user behavioral analytics.
 - **Academic Context:** Nagarjuna College of Engineering and Technology, Bengaluru, Karnataka, India.
 
 ---
@@ -65,3 +67,11 @@ $$\text{productivity\_score} = \text{clip}(\text{Latent}, 0.0, 100.0)$$
 3. **Identifier & Timestamp Exclusion:** `user_id` and `record_date` are preserved in metadata partitions and never encoded as numerical predictors.
 4. **Temporal Directionality:** All rolling statistics compute aggregates on `shift(1)`, guaranteeing that the current day's behavior does not contaminate historical metrics.
 5. **Preprocessing Leakage:** Missing value imputers, outlier bounds, and scaling transformations are fitted **exclusively on the chronological training split** and applied freeze-transformed to validation and test splits.
+
+---
+
+## 4. Runtime Telemetry vs. Offline Training Boundary
+
+- **Offline Artifacts (`artifacts/`):** `.joblib` regression models (`linear_regression.joblib`, `selected_productivity_regressor.joblib`, etc.) trained on `data/processed/train_*`, and PyTorch LSTM checkpoints (`lstm_forecaster_l7.pt` with `lookback=7`, `lstm_forecaster_l14.pt` with `lookback=14`).
+- **Live Runtime (`ToolExecutionContext`):** At inference time, `app.agent.tools.ToolExecutionContext` does **not** load saved `.joblib` or `.pt` artifacts. It fits a fresh `LinearRegression` and `ProductivityLSTM` (`lookback=7`, `hidden_dim=32`, `epochs=5`) in memory from the `50 × 90` synthetic baseline cohort (`seed=42`).
+- **Provenance Separation:** Live user telemetry in `behavioral_telemetry` supplies inference inputs and analytical context (`data_source = "real_user_telemetry"`), while training provenance remains `training_data_source = "synthetic_cohort"`. Predictive models are never trained on individual users' real telemetry.
